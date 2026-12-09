@@ -338,3 +338,21 @@ inspected but superseded by run 2 above; only run 2's artifact is
 committed. The identical Hz across two very different activity
 regimes confirms timing measures the sparse-step cost, not spike
 volume.
+
+## Main-thread ping (fallback text)
+
+Ping to main thread `import:5f96ecd77ac65ff4b22bfb3b61949145`
+(mode auto) was attempted after push on both this environment and
+linked environments; the harness returned `thread_not_found` in all
+cases, so this section is the fallback copy of that ping:
+
+- Hz measured: 306.96 steps/s sustained 75.0 s (p50 buckets 307.0)
+- Spike stats: mean 76.64 Hz bimodal (median 1.82 Hz, p90 at 250 Hz
+  cap), 51.2% ever active, active fraction/step 7.66%
+- CU used: 189.55 → 189.55 displayed (delta 0.00, 2 dp)
+- Assignments-0 proof: verified twice (`Active assignments: 0` ×2,
+  no sessions)
+- Artifacts: `reports/first-139k-run.md`,
+  `reports/sample-frames.json` (1.36 MB, 38 frames × 5,000 neurons)
+- Commit: flybrain `12f549c` (this fallback section added in the
+  follow-up docs commit)
