@@ -6,6 +6,7 @@ import pytest
 from flybrain.connectome import (
     ConnectomeData,
     ConnectomeEngine,
+    _positions_by_root_id,
     load_connectome,
     synthetic_connectome,
 )
@@ -73,6 +74,19 @@ def test_rate_mode_shapes_and_nonneg():
     assert out["spikes"].shape == (10, 100)
     assert float(out["spikes"].min()) >= 0.0
     assert float(out["firing_rates_hz"].min()) >= 0.0
+
+
+def test_positions_by_root_id_aligns_and_reports_coverage():
+    # Label table is unsorted and missing one root id (99).
+    label_ids = np.array([30, 10, 20])
+    xyz = np.array([[3.0, 3.0, 3.0], [1.0, 1.0, 1.0], [2.0, 2.0, 2.0]])
+    root_ids = np.array([10, 20, 30, 99])
+    positions, coverage = _positions_by_root_id(root_ids, label_ids, xyz)
+    np.testing.assert_array_equal(
+        positions,
+        np.array([[1, 1, 1], [2, 2, 2], [3, 3, 3], [0, 0, 0]], dtype=np.float32),
+    )
+    assert coverage == 0.75
 
 
 def test_loader_missing_data_is_graceful(monkeypatch, tmp_path):

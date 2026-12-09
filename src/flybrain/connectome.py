@@ -21,6 +21,7 @@ matmul per step on T4/L4 (see ``scripts/colab_run_full.py``).
 from __future__ import annotations
 
 import os
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Union
@@ -204,6 +205,100 @@ def _pick_column(df: object, candidates: Sequence[str], what: str) -> str:
     )
 
 
+def _positions_by_root_id(
+    root_ids: np.ndarray,
+    label_ids: np.ndarray,
+    xyz: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    """Align label-table xyz rows onto ``root_ids`` order (searchsorted).
+
+    Rows whose root id is absent from the label table get (0, 0, 0);
+    returns ``(positions float32 (n,3), matched_fraction)``.
+    """
+    root_ids = np.asarray(root_ids).ravel()
+    label_ids = np.asarray(label_ids).ravel()
+    xyz = np.asarray(xyz, dtype=np.float32)
+    out = np.zeros((root_ids.shape[0], 3), dtype=np.float32)
+    if root_ids.shape[0] == 0 or label_ids.shape[0] == 0:
+        return out, 0.0
+    order = np.argsort(label_ids)
+    sorted_ids = label_ids[order]
+    sorted_xyz = xyz[order]
+    at = np.searchsorted(sorted_ids, root_ids)
+    at_clipped = np.minimum(at, sorted_ids.shape[0] - 1)
+    valid = (at < sorted_ids.shape[0]) & (sorted_ids[at_clipped] == root_ids)
+    out[valid] = sorted_xyz[at[valid]]
+    return out, float(valid.mean())
+
+
+def _load_label_positions(root: Path, root_ids: np.ndarray) -> np.ndarray:
+    """Positions from an optional Springer-style labels TSV in ``root``.
+
+    The HF ``nodes.parquet`` has no xyz columns; the Springer
+    supplementary labels table (MOESM5, DOI 10.1038/s41586-024-07686-5)
+    carries ``pos_x/y/z`` (fallback ``soma_x/y/z``) keyed by ``root_id``.
+    Callers download it next to the HF snapshot as e.g. ``labels.tsv``.
+    Without such a file, positions are zeros (with a warning) — the
+    simulation does not need xyz, but 3D export does.
+    """
+    candidates = [
+        root / name
+        for name in ("labels.tsv", "annotations.tsv", "MOESM5_ESM.tsv")
+    ]
+    candidates += sorted(root.glob("*MOESM5*.tsv")) + sorted(root.glob("*labels*.tsv"))
+    path = next((p for p in candidates if p.is_file()), None)
+    if path is None:
+        warnings.warn(
+            "HF nodes.parquet has no xyz columns and no labels.tsv "
+            "(Springer MOESM5) was found next to it; positions are zeros. "
+            "Download the labels TSV into the snapshot dir for real xyz.",
+            stacklevel=3,
+        )
+        return np.zeros((len(root_ids), 3), dtype=np.float32)
+    import pandas as pd
+
+    header = pd.read_csv(path, sep="\t", nrows=0)
+    cols = {str(c): c for c in header.columns}
+    wanted = {"root_id", "pos_x", "pos_y", "pos_z", "soma_x", "soma_y", "soma_z"}
+    usecols = [cols[c] for c in sorted(wanted & set(cols))]
+    labels = pd.read_csv(path, sep="\t", usecols=usecols)
+    id_c = _pick_column(labels, ["root_id", "id"], "label root id")
+    try:
+        label_ids = labels[id_c].to_numpy(dtype=np.int64)
+        wanted_ids = np.asarray(root_ids, dtype=np.int64)
+    except (ValueError, TypeError):
+        label_ids = labels[id_c].astype(str).to_numpy()
+        wanted_ids = np.asarray(root_ids).astype(str)
+    xyz = np.zeros((len(labels), 3), dtype=np.float64)
+
+    def _cols(prefixes: tuple[str, ...]) -> Optional[np.ndarray]:
+        got = []
+        for axis in ("x", "y", "z"):
+            col = next(
+                (cols[f"{p}_{axis}"] for p in prefixes if f"{p}_{axis}" in cols),
+                None,
+            )
+            got.append(labels[col].to_numpy(dtype=np.float64) if col is not None else None)
+        return np.column_stack(got) if all(g is not None for g in got) else None
+
+    pos = _cols(("pos", "soma"))
+    soma = _cols(("soma",))
+    if pos is not None:
+        xyz = pos
+        if soma is not None:  # per-coordinate fallback where pos is NaN
+            xyz = np.where(np.isnan(xyz), soma, xyz)
+    elif soma is not None:
+        xyz = soma
+    positions, coverage = _positions_by_root_id(wanted_ids, label_ids, xyz)
+    if coverage < 1.0:
+        warnings.warn(
+            f"{path.name}: xyz matched {coverage:.1%} of neurons by root_id; "
+            "unmatched neurons keep (0, 0, 0).",
+            stacklevel=3,
+        )
+    return positions
+
+
 def _load_frame(path: Path) -> "object":
     try:
         import pandas as pd
@@ -246,18 +341,29 @@ def _load_hf_snapshot(root: Path) -> ConnectomeData:
     type_c = _pick_column(
         nodes, ["super_class", "cell_type", "type", "class"], "cell type"
     )
-    x_c = _pick_column(nodes, ["x", "pos_x", "soma_x"], "x position")
-    y_c = _pick_column(nodes, ["y", "pos_y", "soma_y"], "y position")
-    z_c = _pick_column(nodes, ["z", "pos_z", "soma_z"], "z position")
+    # HF nodes.parquet carries no xyz (verified 2026-12-09): use inline
+    # x/y/z when present, else merge pos/soma xyz from a labels.tsv
+    # (Springer MOESM5) placed next to the snapshot; else zeros + warning.
+    try:
+        x_c = _pick_column(nodes, ["x", "pos_x", "soma_x"], "x position")
+        y_c = _pick_column(nodes, ["y", "pos_y", "soma_y"], "y position")
+        z_c = _pick_column(nodes, ["z", "pos_z", "soma_z"], "z position")
+        inline_positions: Optional[np.ndarray] = np.column_stack(
+            [nodes[x_c].to_numpy(), nodes[y_c].to_numpy(), nodes[z_c].to_numpy()]
+        ).astype(np.float32)
+    except KeyError:
+        inline_positions = None
     # Map external ids to dense 0..n-1 indices (ids may be non-contiguous).
     id_to_idx = {v: i for i, v in enumerate(nodes[id_c].tolist())}  # type: ignore[attr-defined]
     pre = conn[pre_c].map(id_to_idx)  # type: ignore[index]
     post = conn[post_c].map(id_to_idx)  # type: ignore[index]
     if pre.isna().any() or post.isna().any():  # type: ignore[attr-defined]
         raise ValueError("connections reference neuron ids absent from nodes.parquet")
-    positions = np.column_stack(
-        [nodes[x_c].to_numpy(), nodes[y_c].to_numpy(), nodes[z_c].to_numpy()]
-    ).astype(np.float32)
+    positions = (
+        inline_positions
+        if inline_positions is not None
+        else _load_label_positions(root, nodes[id_c].to_numpy())  # type: ignore[attr-defined]
+    )
     return ConnectomeData(
         pre=pre.to_numpy(dtype=np.int64),
         post=post.to_numpy(dtype=np.int64),

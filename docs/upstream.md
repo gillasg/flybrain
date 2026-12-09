@@ -67,6 +67,21 @@ and tests run synthetic-first. Re-verify before any full-scale run.
   does not fabricate coordinates for real data.
 - Cell-type / super_class labels: Springer supplementary TSV
   (above) or the HF `nodes.parquet` `super_class` column.
+- **Correction (2026-12-09, first real run prep):** HF `nodes.parquet`
+  columns are `root_id, flow, super_class, cell_class, cell_sub_class,
+  cell_type, hemibrain_type, ito_lee_hemilineage,
+  hartenstein_hemilineage, top_nt, top_nt_conf, side, nerve, vfb_id,
+  fbbt_id` — **no xyz**. Real coordinates come from the Springer
+  supplementary labels TSV (MOESM5, DOI 10.1038/s41586-024-07686-5,
+  same file HF cites as its labels source), which carries
+  `pos_x/pos_y/pos_z` and `soma_x/soma_y/soma_z` keyed by `root_id`.
+  `load_connectome` merges a `labels.tsv` copy placed next to the HF
+  snapshot (pos preferred, soma fallback); without it positions are
+  zeros with a warning. HF `connections.parquet` also carries
+  per-edge neurotransmitter probabilities (`gaba, ach, glut, oct,
+  ser, da`); the benchmark signs weights as
+  `syn_count * 0.275 mV * (1 - 2*gaba_prob)` (0.275 mV/synapse from
+  philshiu's Brian 2 model).
 
 ## Access summary
 
