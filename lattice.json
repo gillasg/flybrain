@@ -1,0 +1,12 @@
+{
+  "id": "flybrain",
+  "name": "Flybrain",
+  "url": null,
+  "web_port": null,
+  "systemd_units": [],
+  "process_patterns": ["flybrain"],
+  "colab_session_prefixes": ["flybrain"],
+  "metrics_endpoint": null,
+  "status_file": null,
+  "safe_actions": ["start", "restart", "stop"]
+}
