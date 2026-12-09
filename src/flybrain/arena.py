@@ -10,6 +10,19 @@ fly's descending-motor output is a fixed 5-channel action vector.
 Reward: shaping = distance-to-goal decrease, +10 for reaching the
 goal/food, -1 per obstacle collision, small step cost. `done` on goal
 reached or when ``max_steps`` is exceeded.
+
+Channel -> neuron wiring (see :func:`build_wiring_maps`):
+
+* ``mode="anatomical"`` (**the default**) — side- and type-specific
+  pools built from real FlyWire annotation columns by
+  :mod:`flybrain.anatomical` (optic-lobe L/R, ALPN olfactory projection
+  neurons, CX heading, mechanosensory touch, MBON goal, DN* descending
+  steering -> turn L/R only, DAN modulatory). Groups with no real
+  annotated neurons come back empty and are reported, never fabricated.
+* ``mode="random"`` — the original baseline: seeded random samples from
+  ``super_class`` pools (sensory/optic/central) per sensory channel and
+  a random 5-way split of the descending+motor pool per motor channel.
+  Kept selectable as the matched control arm.
 """
 
 from __future__ import annotations
@@ -26,8 +39,13 @@ __all__ = [
     "Goal",
     "SENSOR_CHANNELS",
     "MOTOR_CHANNELS",
+    "WIRING_MODES",
+    "DEFAULT_WIRING_MODE",
     "sensor_spec",
     "motor_spec",
+    "build_wiring_maps",
+    "build_sensory_map",
+    "build_motor_map",
 ]
 
 #: Named sensory input channels fed to the connectome (fixed order).
@@ -62,6 +80,228 @@ def sensor_spec() -> dict[str, int]:
 def motor_spec() -> dict[str, int]:
     """Mapping of motor channel name -> index in the action vector."""
     return {name: i for i, name in enumerate(MOTOR_CHANNELS)}
+
+
+#: Wiring modes accepted by :func:`build_wiring_maps`.
+WIRING_MODES = ("anatomical", "random")
+
+#: Default wiring mode. **Anatomically-grounded wiring is the default**
+#: as of the anatomical run; pass ``mode="random"`` explicitly for the
+#: original random-partition baseline (matched control arm).
+DEFAULT_WIRING_MODE = "anatomical"
+
+
+def _super_class_array(
+    annotations: Optional[object],
+    cell_types: Optional[Sequence[object]],
+    n_neurons: int,
+) -> np.ndarray:
+    """Per-neuron super_class labels from annotations or ``cell_types``."""
+    if annotations is not None:
+        getter = None
+        cols = getattr(annotations, "columns", None)
+        if cols is not None and not isinstance(annotations, dict):
+            by_lower = {str(c).lower(): c for c in cols}
+            for alias in ("super_class", "superclass", "cell_types"):
+                if alias in by_lower:
+                    getter = by_lower[alias]
+                    break
+            if getter is not None:
+                series = annotations[getter]  # type: ignore[index]
+                arr = series.to_numpy() if hasattr(series, "to_numpy") else np.asarray(series)
+                return np.asarray(arr).astype(str).ravel()
+        if isinstance(annotations, dict):
+            for alias in ("super_class", "superclass", "cell_types"):
+                if alias in annotations:
+                    return np.asarray(annotations[alias]).astype(str).ravel()
+        # annotations given but without a super_class column: fall through
+    if cell_types is not None:
+        arr = np.asarray(cell_types).astype(str).ravel()
+        if arr.shape[0] != n_neurons:
+            raise ValueError(
+                f"cell_types has length {arr.shape[0]}, expected {n_neurons}"
+            )
+        return arr
+    raise ValueError(
+        "mode='random' needs per-neuron super_class labels: pass "
+        "annotations (with a super_class column) or cell_types=..."
+    )
+
+
+def _random_maps(
+    cell_types: np.ndarray, seed: int, per_channel: int
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], dict[str, int]]:
+    """Original random baseline (pre-anatomical partitions), kept selectable."""
+    rng = np.random.default_rng(seed)
+    pools = {
+        name: np.flatnonzero(cell_types == name)
+        for name in ("sensory", "optic", "central")
+    }
+    pools["descending_motor"] = np.flatnonzero(
+        np.isin(cell_types, ["descending", "motor"])
+    )
+
+    def sample(pool: np.ndarray, k: int) -> np.ndarray:
+        if pool.size == 0:
+            return np.array([], dtype=np.int64)
+        return rng.choice(pool, size=min(k, pool.size), replace=False).astype(np.int64)
+
+    sensory: dict[str, np.ndarray] = {
+        "odor_0": sample(pools["sensory"], per_channel),
+        "odor_1": sample(pools["sensory"], per_channel),
+        "odor_2": sample(pools["sensory"], per_channel),
+        "visual_looming": sample(pools["optic"], per_channel),
+        "visual_motion_left": sample(pools["optic"], per_channel),
+        "visual_motion_right": sample(pools["optic"], per_channel),
+        "proprio_heading_sin": sample(pools["central"], per_channel),
+        "proprio_heading_cos": sample(pools["central"], per_channel),
+        "touch": sample(pools["sensory"], per_channel),
+        "goal_gradient": sample(pools["central"], per_channel),
+    }
+    motor_pool = pools["descending_motor"].copy()
+    rng.shuffle(motor_pool)
+    subsets = [
+        np.sort(s).astype(np.int64)
+        for s in np.array_split(motor_pool, len(MOTOR_CHANNELS))
+    ]
+    motor = {name: subsets[i] for i, name in enumerate(MOTOR_CHANNELS)}
+    sizes = {k: int(v.size) for k, v in pools.items()}
+    return sensory, motor, sizes
+
+
+def build_wiring_maps(
+    n_neurons: int,
+    mode: str = DEFAULT_WIRING_MODE,
+    *,
+    annotations: Optional[object] = None,
+    cell_types: Optional[Sequence[object]] = None,
+    seed: int = 0,
+    per_channel: int = 256,
+    max_per_motor: Optional[int] = None,
+    named_steering_only: bool = False,
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], dict[str, object]]:
+    """Build sensory/motor channel -> neuron-index maps.
+
+    Args:
+        n_neurons: Total neurons in the connectome.
+        mode: ``"anatomical"`` (default) or ``"random"``.
+        annotations: Per-neuron annotation table (mapping/DataFrame) with
+            columns such as ``super_class``, ``cell_class``, ``cell_type``,
+            ``hemibrain_type``, ``side``, ``top_nt``. Required for
+            ``mode="anatomical"``; optional (``super_class`` only) for
+            ``mode="random"``.
+        cell_types: Per-neuron ``super_class`` labels (random mode
+            fallback when ``annotations`` has no such column).
+        seed: RNG seed (both modes deterministic).
+        per_channel: Sensory budget per channel — cap within anatomical
+            pools, sample size within random pools (default 256, the
+            first-139k run's budget).
+        max_per_motor: Anatomical motor cap per channel (``None`` = full
+            pools). Ignored by random mode (pool is split 5 ways).
+        named_steering_only: Anatomical only — restrict turn channels to
+            the named DNa01/DNa02/DNp09 subset.
+
+    Returns:
+        ``(sensory_map, motor_map, info)`` where maps are keyed by every
+        name in ``SENSOR_CHANNELS`` / ``MOTOR_CHANNELS`` (values sorted
+        int64 index arrays, possibly empty) and ``info`` carries mode,
+        pool sizes, and (anatomical) the full coverage table.
+    """
+    if mode not in WIRING_MODES:
+        raise ValueError(f"mode must be one of {WIRING_MODES}, got {mode!r}")
+    if mode == "anatomical":
+        if annotations is None:
+            raise ValueError(
+                "mode='anatomical' requires annotations=... (per-neuron "
+                "super_class/cell_class/cell_type/hemibrain_type/side "
+                "columns); pass mode='random' for the baseline instead"
+            )
+        # Lazy import: anatomical.py would otherwise cycle with arena.
+        from flybrain.anatomical import build_anatomical_wiring
+
+        wiring = build_anatomical_wiring(
+            annotations,
+            n_neurons,
+            seed=seed,
+            max_per_channel=int(per_channel),
+            max_per_motor=max_per_motor,
+            named_steering_only=named_steering_only,
+        )
+        info: dict[str, object] = {
+            "mode": "anatomical",
+            "seed": int(seed),
+            "per_channel": int(per_channel),
+            "max_per_motor": max_per_motor,
+            "named_steering_only": bool(named_steering_only),
+            "coverage": dict(wiring.coverage),
+            "pool_sizes": {k: int(v.size) for k, v in wiring.pools.items()},
+            "modulatory_sizes": {
+                k: int(v.size) for k, v in wiring.modulatory.items()
+            },
+            "metadata": dict(wiring.metadata),
+        }
+        return wiring.sensory_map(), wiring.motor_map(), info
+    # mode == "random"
+    types = _super_class_array(annotations, cell_types, int(n_neurons))
+    sensory, motor, pool_sizes = _random_maps(types, seed, int(per_channel))
+    info = {
+        "mode": "random",
+        "seed": int(seed),
+        "per_channel": int(per_channel),
+        "pool_sizes": pool_sizes,
+        "coverage": {
+            **{f"sensory:{k}": int(v.size) for k, v in sensory.items()},
+            **{f"motor:{k}": int(v.size) for k, v in motor.items()},
+            "n_neurons": int(n_neurons),
+        },
+    }
+    return sensory, motor, info
+
+
+def build_sensory_map(
+    n_neurons: int,
+    mode: str = DEFAULT_WIRING_MODE,
+    *,
+    annotations: Optional[object] = None,
+    cell_types: Optional[Sequence[object]] = None,
+    seed: int = 0,
+    per_channel: int = 256,
+    **kwargs: object,
+) -> tuple[dict[str, np.ndarray], dict[str, object]]:
+    """Sensory channel map only; see :func:`build_wiring_maps`."""
+    sensory, _motor, info = build_wiring_maps(
+        n_neurons,
+        mode,
+        annotations=annotations,
+        cell_types=cell_types,
+        seed=seed,
+        per_channel=per_channel,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return sensory, info
+
+
+def build_motor_map(
+    n_neurons: int,
+    mode: str = DEFAULT_WIRING_MODE,
+    *,
+    annotations: Optional[object] = None,
+    cell_types: Optional[Sequence[object]] = None,
+    seed: int = 0,
+    per_channel: int = 256,
+    **kwargs: object,
+) -> tuple[dict[str, np.ndarray], dict[str, object]]:
+    """Motor channel map only; see :func:`build_wiring_maps`."""
+    _sensory, motor, info = build_wiring_maps(
+        n_neurons,
+        mode,
+        annotations=annotations,
+        cell_types=cell_types,
+        seed=seed,
+        per_channel=per_channel,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return motor, info
 
 
 @dataclass
