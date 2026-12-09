@@ -1,0 +1,196 @@
+{
+  "url": "http://127.0.0.1:8899/flybrain/web/",
+  "webgl": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+  },
+  "busyFrame": {
+    "index": 37,
+    "spikes": 11284,
+    "step": 22735
+  },
+  "initial": {
+    "active": "flybrain",
+    "frame": 37,
+    "playing": false,
+    "selected": -1,
+    "muted": [],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 44,
+      "calls": 1,
+      "triangles": 0,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "flyLayout": {
+    "status": {
+      "top": 12,
+      "bottom": 106.875,
+      "left": 1298,
+      "right": 1486
+    },
+    "inspector": {
+      "top": 114,
+      "bottom": 229.109375,
+      "left": 1160,
+      "right": 1486
+    },
+    "arena": {
+      "top": 406.765625,
+      "bottom": 850,
+      "left": 1190,
+      "right": 1486
+    },
+    "dock": {
+      "top": 867.953125,
+      "bottom": 936,
+      "left": 272,
+      "right": 1132
+    },
+    "sensRows": 5
+  },
+  "afterPlay": {
+    "active": "flybrain",
+    "frame": 5,
+    "playing": false,
+    "selected": -1,
+    "muted": [],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 94,
+      "calls": 1,
+      "triangles": 0,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "pick": {
+    "target": {
+      "index": 19,
+      "value": 1,
+      "p": {
+        "x": 980.0409940392894,
+        "y": 563.1271953435064
+      }
+    },
+    "selected": 4395,
+    "inspector": {
+      "root": "720575940630755900",
+      "region": "optic",
+      "intensity": "0.2586"
+    }
+  },
+  "muted": {
+    "regions": [
+      "optic"
+    ],
+    "line": "muted 2,734 / 5,000 \u00b7 116 spiking at this frame"
+  },
+  "twinsLink": {
+    "active": "twins",
+    "frame": 5,
+    "playing": false,
+    "selected": 4395,
+    "muted": [
+      "optic"
+    ],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 163,
+      "calls": 156,
+      "triangles": 3888,
+      "points": 0,
+      "lines": 296
+    }
+  },
+  "twinsLayout": {
+    "status": {
+      "top": 12,
+      "bottom": 106.875,
+      "left": 1298,
+      "right": 1486
+    },
+    "panel": {
+      "top": 114,
+      "bottom": 850,
+      "left": 1160,
+      "right": 1486
+    },
+    "dock": {
+      "top": 867.734375,
+      "bottom": 936,
+      "left": 272,
+      "right": 1132
+    }
+  },
+  "twinsCut": {
+    "title": "CUT LINK",
+    "line": "Real cut_link \u00b7 Suite 4 \u0394margin -9.633 / -0.313 (Run 2 / Run 3) \u00b7 post-training recovery 0.0% / 6.3%. Arcs faded and crossed; no latent exchange."
+  },
+  "twinsDonor": {
+    "title": "DONOR-SWAP",
+    "line": "Real donor_swap \u00b7 donor \u0394margin 1.703 / 23.645 \u00b7 mean true logit donor 31.471 / 2.287 \u00b7 causal effect link\u2212donor 2.779 / 2.534. Arc lanes swapped and highlighted."
+  },
+  "run2": {
+    "state": {
+      "active": "twins",
+      "frame": 5,
+      "playing": false,
+      "selected": 4395,
+      "muted": [
+        "optic"
+      ],
+      "flyLoaded": true,
+      "twinsLoaded": true,
+      "run": "run2",
+      "bridge": "link",
+      "renderer": {
+        "frame": 276,
+        "calls": 152,
+        "triangles": 3864,
+        "points": 0,
+        "lines": 288
+      }
+    },
+    "meta": "Run 2 \u00b7 Phi-4"
+  },
+  "backToFly": {
+    "active": "flybrain",
+    "frame": 5,
+    "playing": false,
+    "selected": 4395,
+    "muted": [
+      "optic"
+    ],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run2",
+    "bridge": "link",
+    "renderer": {
+      "frame": 309,
+      "calls": 2,
+      "triangles": 2,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "missingJson": {
+    "message": "Flybrain frames failed to load.\n../reports/sample-frames.json \u2192 Failed to fetch\nreports/sample-frames.json \u2192 Failed to fetch\ndata/sample-frames.json \u2192 Failed to fetch\n\nServe with the repo root as document root; see web/README.md."
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "requestFailures": [],
+  "console": []
+}

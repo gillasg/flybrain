@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mech-Interp Viewer — Flybrain / Neural Twins</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/viewer.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="scene-flybrain">
+
+<canvas id="stage" aria-label="3D scene"></canvas>
+
+<!-- top-left: brand + scene switcher -->
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">MECH·INTERP</span>
+    <span class="brand-sub">shared 3D viewer</span>
+  </div>
+  <nav class="scenes" id="scenes" aria-label="Scenes">
+    <button type="button" data-scene="flybrain" class="on" aria-pressed="true">Flybrain <span>(139k Connectome)</span></button>
+    <button type="button" data-scene="twins" aria-pressed="false">Neural Twins <span>(Wiretap)</span></button>
+  </nav>
+</header>
+
+<!-- top-right: live viewer status -->
+<section class="panel hud compact" id="status-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Viewer <span class="caret">▾</span></button>
+  </header>
+  <div class="panel-body">
+    <dl class="stat-grid">
+      <dt>FPS</dt><dd id="stat-fps">—</dd>
+      <dt>Frame</dt><dd id="stat-frame">—</dd>
+      <dt>Scene</dt><dd id="stat-scene">Flybrain</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- camera presets -->
+<div class="cams hud" aria-label="Camera presets">
+  <button type="button" id="cam-reset" class="pill" title="Reset view (R)">Reset</button>
+  <button type="button" id="cam-top" class="pill" title="Top view">Top</button>
+  <button type="button" id="cam-side" class="pill" title="Side view">Side</button>
+  <button type="button" id="cam-front" class="pill" title="Front view">Front</button>
+</div>
+
+<!-- Flybrain: region mute list -->
+<section class="panel hud left-panel flybrain-only" id="regions-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Neuron regions <span class="caret">▾</span></button>
+    <span class="head-meta" id="regions-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <p class="hint">Mute a region to lesion its points in the cloud. Counts are the real 5,000-neuron subsample.</p>
+    <div id="region-list" class="region-list"></div>
+    <button type="button" id="unmute-all" class="pill wide">Restore all regions</button>
+    <p class="muted-line mono" id="muted-line">muted 0 / 5,000</p>
+  </div>
+</section>
+
+<!-- Flybrain: neuron inspector -->
+<section class="panel hud right-panel flybrain-only" id="inspector-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Neuron inspector <span class="caret">▾</span></button>
+  </header>
+  <div class="panel-body">
+    <div id="inspector-empty" class="empty-state">
+      <div class="empty-title">No neuron selected</div>
+      <p class="hint">Click a point in the cloud to inspect its real root_id, region and firing intensity at the current frame.</p>
+    </div>
+    <div id="inspector-body" hidden>
+      <div class="kicker" id="insp-region">—</div>
+      <div class="root-id mono" id="insp-root">—</div>
+      <dl class="facts">
+        <dt>Intensity</dt><dd id="insp-intensity">—</dd>
+        <dt>State</dt><dd id="insp-state">—</dd>
+        <dt>Frame</dt><dd id="insp-frame">—</dd>
+      </dl>
+      <div class="bar"><i id="insp-bar"></i></div>
+      <button type="button" id="insp-mute" class="pill wide danger">Mute region</button>
+      <p class="hint" id="insp-hint">Mutes every point in this region.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Flybrain: arena inset -->
+<section class="panel hud arena-panel flybrain-only" id="arena-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Virtual arena <span class="caret">▾</span></button>
+    <span class="head-meta" id="arena-episode">—</span>
+  </header>
+  <div class="panel-body">
+    <canvas id="arena-canvas" width="272" height="272" aria-label="Arena state inset"></canvas>
+    <div class="arena-stats mono" id="arena-stats">—</div>
+    <div class="sens-bars" id="sens-bars"></div>
+    <p class="hint">VirtualArena defaults: 10×10 · goal 9,5 r0.5 · obstacles 5,3 / 5,7 · 3 odor sources. Trail replays the exported frames.</p>
+  </div>
+</section>
+
+<!-- Neural Twins: bridge + metrics -->
+<section class="panel hud right-panel twins-only" id="twins-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Latent bridge <span class="caret">▾</span></button>
+    <span class="head-meta" id="twins-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <div id="twin-titles" class="twin-titles"></div>
+    <div id="bridge-readout" class="bridge-readout">
+      <div class="kicker" id="bridge-state-title">LINK ON</div>
+      <p class="bridge-line" id="bridge-state-line">—</p>
+    </div>
+    <div class="section-label">Routed layers <span class="mono" id="routed-note">[21, 27]</span></div>
+    <div id="arc-legend" class="arc-legend"></div>
+    <div class="section-label">Real metrics — Run 2 vs Run 3</div>
+    <div class="table-wrap">
+      <table class="metrics-table" id="metrics-table">
+        <thead><tr><th>metric</th><th>Run 2</th><th>Run 3</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint" id="twins-note">—</p>
+  </div>
+</section>
+
+<!-- bottom dock -->
+<footer class="dock hud" id="dock">
+  <div class="dock-row" id="flybrain-dock">
+    <button type="button" id="play" class="icon-btn" aria-label="Play timeline" title="Play / pause (Space)">▶</button>
+    <input type="range" id="scrub" min="0" max="37" value="0" step="1" aria-label="Frame timeline">
+    <div class="mono frame-readout" id="frame-readout">—</div>
+  </div>
+  <div class="dock-row" id="twins-dock" hidden>
+    <div class="seg" id="run-toggle" role="group" aria-label="Run">
+      <button type="button" data-run="run2" aria-pressed="false">Run 2</button>
+      <button type="button" data-run="run3" class="on" aria-pressed="true">Run 3</button>
+    </div>
+    <button type="button" id="cut-link" class="pill">Cut Link</button>
+    <button type="button" id="donor-swap" class="pill">Donor-Swap</button>
+    <button type="button" id="restore-link" class="pill accent">Restore Link</button>
+  </div>
+  <div class="source-line" id="source-line">—</div>
+</footer>
+
+<!-- load + error states -->
+<div id="loading" class="overlay">
+  <div class="load-card">
+    <div class="load-bar"><i></i></div>
+    <div id="loading-text" class="mono">Loading real frame data…</div>
+  </div>
+</div>
+
+<div id="data-error" class="data-error hud" hidden>
+  <div class="kicker">Data unavailable</div>
+  <p class="mono" id="data-error-msg"></p>
+  <button type="button" id="retry" class="pill">Retry</button>
+</div>
+
+<p class="keys-hint">1 / 2 scenes · Space play · R reset · drag orbit · scroll zoom</p>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
