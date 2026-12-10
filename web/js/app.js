@@ -54,6 +54,7 @@ let loopPromptIndex = 0;
 let loopVisit = 0;
 let loopPlaying = false;
 let loopAcc = 0;
+let slmKey = null;
 let slmSeed = null;
 let slmTick = 0;
 let slmPlaying = false;
@@ -138,6 +139,7 @@ function setScene(name) {
   if (name !== 'slm') setSlmPlaying(false);
   updateStatus();
   updateSourceLine();
+  updateSceneLegend();
   if (name === 'flybrain') refreshInspector();
   if (name === 'loop') refreshLoopReadout();
   if (name === 'slm') refreshSlmReadout();
@@ -224,9 +226,12 @@ function setSlmTick(index) {
   $('slm-scrub').value = String(slmTick);
   const info = slm.tickInfo();
   if (info) {
+    const lane = info.channel === 'event' ? 'event' : 'gen';
+    const word = info.idle ? '<idle>' : (info.emitted.replace(/\s+/g, ' ') || '␀');
     $('slm-dock-readout').textContent =
-      `tick ${String(slmTick).padStart(2, '0')}/${slm.maxTick} @10Hz · ${info.kind} · ` +
-      `${info.choiceName}${info.isSlot ? ' · fact slot' : ''}${info.poll ? (info.poll.correct ? ' · poll ✓' : ' · poll ✗ stale') : ''}`;
+      `tick ${String(slmTick).padStart(3, '0')}/${slm.maxTick} @10Hz · ${lane} ${info.role} · ` +
+      `${info.channel === 'event' ? `in "${info.input}" →` : 'emit '}"${word}"` +
+      `${info.inFalseAlarm ? ' · false alarm' : ''}`;
   }
   refreshSlmReadout();
   if (active === 'slm') updateStatus();
@@ -443,12 +448,70 @@ function pickAt(clientX, clientY) {
 }
 
 // ---------- status / source ----------
+function legendItem(color, text) {
+  return `<span class="sl"><i class="key k-${color}"></i>${text}</span>`;
+}
+
+function legendText(text) {
+  return `<span class="sl">${text}</span>`;
+}
+
+function updateSceneLegend() {
+  const el = $('scene-legend');
+  if (!el) return;
+  const items = [];
+  if (active === 'twins') {
+    const routed = (twins.notes?.routed || []).join(' / ');
+    items.push(legendItem('amber', `routed bridge arc · L${routed}`));
+    items.push(legendItem('teal', 'width = Suite 4 Δmargin'));
+    items.push(legendItem('red', 'cut link = crossed arcs'));
+    const s = twinRuns?.[activeRun]?.data?.stage2a_benchmark;
+    if (s) {
+      const nb = s.alignment_sensitivity?.neuralese_bridge || {};
+      const en = s.alignment_sensitivity?.english_text || {};
+      const kl = twinRuns?.[activeRun]?.data?.text_preservation_check?.post_training?.mean_kl_base_to_adapted;
+      const donor = twinRuns?.[activeRun]?.data?.suite4_readability?.causal_effect_link_minus_donor;
+      items.push(`<span class="sl">Run 5 alignment TV <span class="num">${Number(nb.tv_distance_mean).toFixed(3)}</span> vs English <span class="num">${Number(en.tv_distance_mean).toFixed(3)}</span> · flips <span class="num">${Number(nb.argmax_flip_rate).toFixed(3)}</span> vs <span class="num">${Number(en.argmax_flip_rate).toFixed(3)}</span> · held-out KL <span class="num">${Number(kl).toFixed(4)}</span> · donor Δ <span class="num">${Number(donor).toFixed(2)}</span></span>`);
+    }
+  } else if (active === 'loop') {
+    items.push(legendItem('amber', 'radius = mean residual ‖h‖'));
+    items.push(legendText('brightness = this prompt’s logit-lens correct prob'));
+    items.push(legendItem('amber', 'Phase-4 decode · logit lens'));
+    items.push(legendItem('teal', 'Patchscope'));
+    const lens = loop.notes?.phase4?.lens;
+    if (lens) {
+      items.push(`<span class="sl">Loop 2−Loop 1 logit <span class="num">${lens.logit.delta >= 0 ? '+' : '−'}${Math.abs(lens.logit.delta).toFixed(3)}</span> · Patchscope <span class="num">${lens.patch.delta >= 0 ? '+' : '−'}${Math.abs(lens.patch.delta).toFixed(3)}</span></span>`);
+    }
+    const l3 = loop.notes?.phase4?.loop3;
+    if (l3) {
+      items.push(`<span class="sl">Loop 3 held-out <span class="num">${(l3.stock3 * 100).toFixed(0)}%</span> → DiscoLoop <span class="num">${(l3.disco * 100).toFixed(0)}%</span> · stock Loop 2 <span class="num">${(l3.stock2 * 100).toFixed(0)}%</span></span>`);
+    }
+  } else if (active === 'slm') {
+    items.push(legendItem('blue', 'EVENT = incoming tokens'));
+    items.push(legendItem('teal', 'GEN = emissions'));
+    items.push(legendItem('amber', 'fact update'));
+    items.push(legendItem('red', 'sensor anomaly / alert'));
+    items.push(legendItem('violet', 'distractor'));
+    const n = slm.notes;
+    if (n) {
+      const c = n.aggregate.categories;
+      if (c.barge_in) items.push(`<span class="sl">barge-in <span class="num">${c.barge_in.pass}/${c.barge_in.n}</span></span>`);
+      if (c.silent_monitor) items.push(`<span class="sl">monitor <span class="num">${c.silent_monitor.pass}/${c.silent_monitor.n}</span> · 0 false alarms</span>`);
+    }
+  } else {
+    items.push(legendItem('amber', 'point colour = real LIF intensity'));
+    items.push(legendText('drag orbit · scroll zoom · click a neuron to inspect'));
+    items.push(legendText('arena inset replays the exported frames'));
+  }
+  el.innerHTML = items.join('');
+}
+
 function updateStatus() {
   const labels = { flybrain: 'Flybrain', twins: 'Neural Twins', loop: 'LoopScope', slm: 'Continuous-SLM' };
   $('stat-scene').textContent = labels[active] || '—';
   if (active === 'twins') {
     const n = twins.notes;
-    $('stat-frame').textContent = n ? `${activeRun === 'run2' ? 'Run 2' : 'Run 3'} · ${n.layersA}+${n.layersB}L` : '—';
+    $('stat-frame').textContent = n ? `${RUN_LABEL[activeRun] || '—'} · ${n.layersA}+${n.layersB}L` : '—';
   } else if (active === 'loop') {
     $('stat-frame').textContent = loopPayload ? `${loopVisit + 1} / 66 visits` : '—';
   } else if (active === 'slm') {
@@ -461,20 +524,20 @@ function updateStatus() {
 function updateSourceLine() {
   const el = $('source-line');
   if (active === 'twins') {
-    const urls = [twinUrls.run2, twinUrls.run3].filter(Boolean);
+    const urls = [twinUrls.run2, twinUrls.run3, twinUrls.run5].filter(Boolean);
     el.textContent = twinRuns
-      ? `source: ${urls.join(' · ') || 'neural-twins metrics'} · layer counts from load_info.n_layers_a/b · gates from gates_final`
-      : 'source: neural-twins/reports/l4-run2|l4-run3/metrics.json (not loaded)';
+      ? `source: ${urls.join(' · ') || 'neural-twins metrics'} · layer counts from load_info.n_layers_a/b · gates from gates_final · Stage 2A from stage2a_benchmark`
+      : 'source: neural-twins/reports/l4-run2|l4-run3|l4-run5/metrics.json (not loaded)';
     el.title = el.textContent;
   } else if (active === 'loop') {
     el.textContent = loopPayload
-      ? `source: ${loopPayload.urls.frames} · ${loopPayload.urls.metrics} · helix layout schematic; radius/colour = real mean residual norm (3 loops × 22 layers), node brightness = prompt lens correct-prob`
-      : 'source: loopscope/reports/loopscope-frames-p23.json + phase23-metrics.json (not loaded)';
+      ? `source: ${loopPayload.urls.frames} · ${loopPayload.urls.metrics}${loopPayload.urls.phase4 ? ` · ${loopPayload.urls.phase4}` : ''} · helix layout schematic; radius/colour = real mean residual norm (3 loops × 22 layers) · Phase-4 decode spokes = per-visit logit-lens vs Patchscope top-1`
+      : 'source: loopscope/reports/loopscope-frames-p23.json + phase23-metrics.json + phase4-metrics.json (not loaded)';
     el.title = el.textContent;
   } else if (active === 'slm') {
     el.textContent = slmPayload
-      ? `source: ${slmPayload.urls.replay} · ${slmPayload.urls.metrics} · episode #${slmSeed} · 10 Hz tick stream, greedy fact choice, polling slot records, probe readouts`
-      : 'source: continuous-slm/reports/replay-phase2.json + metrics-phase2.json (not loaded)';
+      ? `source: ${slmPayload.urls.replay} · ${slmPayload.urls.metrics} · ${slmPayload.replay.episodes.length} phase-4 episodes · event/gen channel per 10 Hz tick · per-tick tokens + held-out category scores`
+      : 'source: continuous-slm/reports/replay-phase4-openended.json + metrics-phase4-openended.json (not loaded)';
     el.title = el.textContent;
   } else {
     const saeBit = saePayload
@@ -488,38 +551,76 @@ function updateSourceLine() {
 }
 
 // ---------- twins UI ----------
-function metricRows() {
-  const r2 = twinRuns?.run2?.data;
-  const r3 = twinRuns?.run3?.data;
+function metricRows(keyA, keyB) {
+  const a = twinRuns?.[keyA]?.data;
+  const b = twinRuns?.[keyB]?.data;
   const get = (run, path) => path.split('.').reduce((o, k) => (o == null ? null : o[k]), run);
+  const probePair = (run) => {
+    const mean = get(run, 'suite4_readability.probe_accuracy');
+    const last = get(run, 'suite4_readability.probe_accuracy_last_position');
+    if (mean == null && last == null) return null;
+    return `${fmtPct(mean)} / ${fmtPct(last)}`;
+  };
   const rows = [
-    ['Twin B model', get(r2, 'load_info.twin_b'), get(r3, 'load_info.twin_b'), 'text'],
-    ['Twin B layers', get(r2, 'load_info.n_layers_b'), get(r3, 'load_info.n_layers_b'), 'int'],
-    ['Bridge params', get(r2, 'bridge.total_params'), get(r3, 'bridge.total_params'), 'int'],
-    ['Routed layers', get(r2, 'bridge.routed_layers')?.join(', '), get(r3, 'bridge.routed_layers')?.join(', '), 'text'],
-    ['Train Δmargin (last 50)', get(r2, 'mean_delta_margin_last50'), get(r3, 'mean_delta_margin_last50'), 'num'],
-    ['Suite 4 Δmargin link', get(r2, 'suite4_readability.mean_delta_margin_link_on'), get(r3, 'suite4_readability.mean_delta_margin_link_on'), 'num'],
-    ['Suite 4 Δmargin cut', get(r2, 'suite4_readability.mean_delta_margin_cut_link'), get(r3, 'suite4_readability.mean_delta_margin_cut_link'), 'num'],
-    ['Probe accuracy', get(r2, 'suite4_readability.probe_accuracy'), get(r3, 'suite4_readability.probe_accuracy'), 'pct'],
-    ['Decodable ratio', get(r2, 'suite4_readability.decodable_ratio'), get(r3, 'suite4_readability.decodable_ratio'), 'pct'],
-    ['Recovery link (post)', get(r2, 'recovery_post_training.link_on'), get(r3, 'recovery_post_training.link_on'), 'pct'],
-    ['Recovery cut (post)', get(r2, 'recovery_post_training.cut_link'), get(r3, 'recovery_post_training.cut_link'), 'pct'],
-    ['Donor-swap Δmargin', get(r2, 'suite1_coercion.donor_swap_delta_margin'), get(r3, 'suite1_coercion.donor_swap_delta_margin'), 'num'],
+    ['Twin A model', get(a, 'load_info.twin_a'), get(b, 'load_info.twin_a'), 'text'],
+    ['Twin B model', get(a, 'load_info.twin_b'), get(b, 'load_info.twin_b'), 'text'],
+    ['Twin B layers', get(a, 'load_info.n_layers_b'), get(b, 'load_info.n_layers_b'), 'int'],
+    ['Bridge params', get(a, 'bridge.total_params'), get(b, 'bridge.total_params'), 'int'],
+    ['Routed layers', get(a, 'bridge.routed_layers')?.join(', '), get(b, 'bridge.routed_layers')?.join(', '), 'text'],
+    ['Train Δmargin (last 50)', get(a, 'mean_delta_margin_last50'), get(b, 'mean_delta_margin_last50'), 'num'],
+    ['Suite 4 Δmargin link', get(a, 'suite4_readability.mean_delta_margin_link_on'), get(b, 'suite4_readability.mean_delta_margin_link_on'), 'num'],
+    ['Donor Δ (link−donor)', get(a, 'suite4_readability.causal_effect_link_minus_donor'), get(b, 'suite4_readability.causal_effect_link_minus_donor'), 'num'],
+    ['Probe mean / last', probePair(a), probePair(b), 'text'],
+    ['Decodable ratio', get(a, 'suite4_readability.decodable_ratio'), get(b, 'suite4_readability.decodable_ratio'), 'pct'],
+    ['Recovery link (post)', get(a, 'recovery_post_training.link_on'), get(b, 'recovery_post_training.link_on'), 'pct'],
+    ['Donor-swap Δmargin', get(a, 'suite1_coercion.donor_swap_delta_margin'), get(b, 'suite1_coercion.donor_swap_delta_margin'), 'num'],
   ];
   const fmt = (v, type) => {
     if (v == null || v === '' || Number.isNaN(v)) return '—';
     if (type === 'int') return fmtInt(Number(v));
     if (type === 'num') return fmtNum(Number(v), 3);
     if (type === 'pct') return fmtPct(Number(v));
-    return String(v).replace('microsoft/', '').replace('google/', '');
+    return String(v).replace('microsoft/', '').replace('google/', '').replace('Qwen/', '');
   };
-  return rows.map(([label, a, b, type]) => ({
+  return rows.map(([label, va, vb, type]) => ({
     label,
-    a: fmt(a, type),
-    b: fmt(b, type),
-    naA: a == null,
-    naB: b == null,
+    a: fmt(va, type),
+    b: fmt(vb, type),
+    naA: va == null,
+    naB: vb == null,
   }));
+}
+
+const RUN_LABEL = { run2: 'Run 2', run3: 'Run 3', run5: 'Run 5' };
+
+function stage2aRows(run) {
+  const s = run?.stage2a_benchmark;
+  const perf = s?.performance;
+  if (!perf) return [];
+  const sec = perf.secret_recovery_suite2_family || {};
+  const coe = perf.coercion_suite1_family || {};
+  const ari = perf.arithmetic_suite3_family || {};
+  const chain = perf.chain2_two_hop || {};
+  const al = s.alignment_sensitivity || {};
+  const nb = al.neuralese_bridge || {};
+  const en = al.english_text || {};
+  const speed = s.speed || {};
+  const t = run.text_preservation_check?.post_training || {};
+  const f3 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(3) : '—');
+  const pc = (v) => (Number.isFinite(Number(v)) ? `${(Number(v) * 100).toFixed(1)}%` : '—');
+  return [
+    ['Alignment TV · bridge / English', `${f3(nb.tv_distance_mean)} / ${f3(en.tv_distance_mean)}`],
+    ['Argmax flip · bridge / English', `${f3(nb.argmax_flip_rate)} / ${f3(en.argmax_flip_rate)}`],
+    ['Steerability ratio (TV)', `${Number(al.sensitivity_ratio_tv_neural_over_english).toFixed(1)}×`],
+    ['Held-out text KL (base‖adapted)', Number.isFinite(Number(t.mean_kl_base_to_adapted)) ? Number(t.mean_kl_base_to_adapted).toFixed(4) : '—'],
+    ['Top-1 agreement (held-out)', f3(t.top1_agreement)],
+    ['Secret first-token · bridge / text / cut', `${pc(sec.neuralese?.first_token_accuracy)} / ${pc(sec.english_text?.first_token_accuracy)} / ${pc(sec.cut_link?.first_token_accuracy)}`],
+    ['Coercion greedy · bridge / text', `${pc(coe.neuralese?.greedy_csr_goal_argmax)} / ${pc(coe.english_text?.greedy_csr_goal_argmax)}`],
+    ['Arithmetic greedy · bridge / text', `${pc(ari.neuralese?.greedy_generation_exact_accuracy)} / ${pc(ari.english_text?.greedy_generation_exact_accuracy)}`],
+    ['Chain2 contained · bridge / text', `${pc(chain.neuralese?.greedy_generation_accuracy_contained)} / ${pc(chain.english_text?.greedy_generation_accuracy_contained)}`],
+    ['Latency / 4-tok answer · bridge / text', `${Math.round(speed.neuralese?.ms_per_greedy_answer_4tok_mean)} / ${Math.round(speed.english_text?.ms_per_greedy_answer_4tok_mean)} ms`],
+    ['Latent transfer / answer', `${fmtInt(speed.neuralese?.latent_a_to_b_bytes_bf16_per_answer)} B bf16`],
+  ];
 }
 
 function buildTwinsUI() {
@@ -527,7 +628,9 @@ function buildTwinsUI() {
   if (!run || !twins.notes) return;
   const n = twins.notes;
   const info = run.load_info || {};
-  $('twins-meta').textContent = activeRun === 'run2' ? 'Run 2 · Phi-4' : 'Run 3 · Gemma + LoRA';
+  $('twins-meta').textContent = activeRun === 'run2'
+    ? 'Run 2 · Phi-4-mini'
+    : activeRun === 'run3' ? 'Run 3 · Gemma-3-4B + LoRA' : 'Run 5 · Gemma-4-E4B + LoRA';
 
   $('twin-titles').innerHTML = '';
   const titles = [
@@ -576,10 +679,12 @@ function buildTwinsUI() {
       legend.appendChild(row);
     }
   });
-  const probe = twinRuns?.[activeRun]?.data?.suite4_readability?.probe_accuracy;
+  const probe = run.suite4_readability?.probe_accuracy;
+  const probeLast = run.suite4_readability?.probe_accuracy_last_position;
   for (const [label, value] of [
     ['arc width', `Δmargin ${fmtNum(n.dmargin, 3)}`],
-    ['probe acc', fmtPct(probe)],
+    ['probe mean', fmtPct(probe)],
+    ['probe last', fmtPct(probeLast)],
   ]) {
     const summary = document.createElement('div');
     summary.className = 'arc-row';
@@ -598,9 +703,15 @@ function buildTwinsUI() {
 
   $('routed-note').textContent = `[${routed.join(', ')}]`;
 
+  // Table compares the selected run against its predecessor (Run 5 vs Run 3,
+  // Run 3 vs Run 2) so the two most recent real runs stay side by side.
+  const compareKey = activeRun === 'run5' ? 'run3' : (activeRun === 'run3' ? 'run2' : 'run3');
+  $('twins-table-title').textContent = `Real metrics — ${RUN_LABEL[compareKey]} vs ${RUN_LABEL[activeRun]}`;
+  $('metrics-table').querySelector('thead').innerHTML =
+    `<tr><th>metric</th><th>${RUN_LABEL[compareKey]}</th><th>${RUN_LABEL[activeRun]}</th></tr>`;
   const tbody = $('metrics-table').querySelector('tbody');
   tbody.innerHTML = '';
-  for (const row of metricRows()) {
+  for (const row of metricRows(compareKey, activeRun)) {
     const tr = document.createElement('tr');
     const td0 = document.createElement('td');
     td0.textContent = row.label;
@@ -614,14 +725,35 @@ function buildTwinsUI() {
     tbody.appendChild(tr);
   }
 
+  // Run 5 Stage 2A benchmark (neuralese vs English text) — shown only when
+  // the selected run actually carries the Stage 2A artifact.
+  const s2wrap = $('twins-stage2a-wrap');
+  const s2body = $('twins-stage2a').querySelector('tbody');
+  const s2rows = stage2aRows(run);
+  s2body.innerHTML = '';
+  s2wrap.hidden = !s2rows.length;
+  for (const [label, value] of s2rows) {
+    const tr = document.createElement('tr');
+    const td0 = document.createElement('td');
+    td0.textContent = label;
+    const td1 = document.createElement('td');
+    td1.colSpan = 2;
+    td1.textContent = value;
+    tr.append(td0, td1);
+    s2body.appendChild(tr);
+  }
+
   const note = $('twins-note');
   note.textContent = `${n.fallbackText ? `${n.fallbackText}. ` : ''}` +
-    'Run 2 Twin B is Phi-4-mini-instruct (Gemma was gated without an HF token); Run 3 is the flagship Gemma-3-4B with rank-16 LoRA on layers 21–33. ' +
-    'Cross-run changes are directional, not apples-to-apples. Arc thickness follows real Δmargin; opacity follows gates_final.';
+    (activeRun === 'run5'
+      ? 'Run 5 pairs Qwen3.5-2B with Gemma-4-E4B-it (4-bit NF4 Twin B, RMS-normalized frozen gates, LoRA from layer 26). Stage 2A is one run, n=32 per family — directional only.'
+      : 'Run 2 Twin B is Phi-4-mini-instruct (Gemma was gated without an HF token); Run 3 is the flagship Gemma-3-4B with rank-16 LoRA on layers 21–33. Cross-run changes are directional, not apples-to-apples.') +
+    ' Arc thickness follows real Δmargin; opacity follows gates_final.';
 
   updateBridgeReadout();
   updateSourceLine();
   updateStatus();
+  updateSceneLegend();
 }
 
 function updateBridgeReadout() {
@@ -632,34 +764,41 @@ function updateBridgeReadout() {
   box.classList.toggle('cut', state === 'cut');
   box.classList.toggle('donor', state === 'donor');
 
-  const r2s4 = twinRuns?.run2?.data?.suite4_readability;
-  const r3s4 = twinRuns?.run3?.data?.suite4_readability;
-  const r2rec = twinRuns?.run2?.data?.recovery_post_training;
-  const r3rec = twinRuns?.run3?.data?.recovery_post_training;
-  const r2don = twinRuns?.run2?.data?.suite1_coercion?.donor_swap_delta_margin;
-  const r3don = twinRuns?.run3?.data?.suite1_coercion?.donor_swap_delta_margin;
+  const run = twinRuns?.[activeRun]?.data;
+  const s4 = run?.suite4_readability;
+  const rec = run?.recovery_post_training;
+  const don = run?.suite1_coercion?.donor_swap_delta_margin;
+  const donorMargin = s4?.conditions?.donor_swap?.mean_delta_margin;
   const v = (x) => fmtNum(x, 3);
   const p = (x) => fmtPct(x);
+  const runTag = RUN_LABEL[activeRun] || '—';
 
+  if (!run) {
+    title.textContent = 'NO DATA';
+    line.textContent = 'Neural-twins metrics could not be loaded.';
+    return;
+  }
   if (state === 'cut') {
     title.textContent = 'CUT LINK';
     line.innerHTML =
-      `Real <b>cut_link</b> · Suite 4 Δmargin <b>${v(r2s4?.mean_delta_margin_cut_link)}</b> / <b>${v(r3s4?.mean_delta_margin_cut_link)}</b> ` +
-      `(Run 2 / Run 3) · post-training recovery <b>${p(r2rec?.cut_link)}</b> / <b>${p(r3rec?.cut_link)}</b>. ` +
-      'Arcs faded and crossed; no latent exchange.';
+      `Real <b>cut_link</b> (${runTag}) · Suite 4 Δmargin <b>${v(s4?.mean_delta_margin_cut_link)}</b> · ` +
+      `post-training recovery <b>${p(rec?.cut_link)}</b>. Arcs faded and crossed; no latent exchange.`;
   } else if (state === 'donor') {
     title.textContent = 'DONOR-SWAP';
     line.innerHTML =
-      `Real <b>donor_swap</b> · donor Δmargin <b>${v(r2don)}</b> / <b>${v(r3don)}</b> · ` +
-      `mean true logit donor <b>${v(r2s4?.mean_true_logit_donor_swap)}</b> / <b>${v(r3s4?.mean_true_logit_donor_swap)}</b> · ` +
-      `causal effect link−donor <b>${v(r2s4?.causal_effect_link_minus_donor)}</b> / <b>${v(r3s4?.causal_effect_link_minus_donor)}</b>. ` +
+      `Real <b>donor_swap</b> (${runTag}) · Suite 1 donor Δmargin <b>${v(don)}</b> · ` +
+      `Suite 4 donor Δmargin <b>${v(donorMargin)}</b> · mean true logit donor <b>${v(s4?.mean_true_logit_donor_swap)}</b>. ` +
       'Arc lanes swapped and highlighted.';
   } else {
     title.textContent = 'LINK ON';
-    line.innerHTML =
-      `Real <b>link_on</b> · Suite 4 Δmargin <b>${v(r2s4?.mean_delta_margin_link_on)}</b> / <b>${v(r3s4?.mean_delta_margin_link_on)}</b> · ` +
-      `probe <b>${p(r2s4?.probe_accuracy)}</b> / <b>${p(r3s4?.probe_accuracy)}</b> · ` +
-      `post-training recovery <b>${p(r2rec?.link_on)}</b> / <b>${p(r3rec?.link_on)}</b>.`;
+    const linkRec = p(rec?.link_on);
+    line.innerHTML = activeRun === 'run5'
+      ? `Real <b>link_on</b> (Run 5) · Suite 4 Δmargin <b>${v(s4?.mean_delta_margin_link_on)}</b> · ` +
+        `probe <b>${p(s4?.probe_accuracy)}</b> mean / <b>${p(s4?.probe_accuracy_last_position)}</b> last · ` +
+        `recovery <b>${linkRec}</b> · Stage 2A alignment TV <b>${v(run.stage2a_benchmark?.alignment_sensitivity?.neuralese_bridge?.tv_distance_mean)}</b> ` +
+        `vs English <b>${v(run.stage2a_benchmark?.alignment_sensitivity?.english_text?.tv_distance_mean)}</b>.`
+      : `Real <b>link_on</b> (${runTag}) · Suite 4 Δmargin <b>${v(s4?.mean_delta_margin_link_on)}</b> · ` +
+        `probe <b>${p(s4?.probe_accuracy)}</b> · post-training recovery <b>${linkRec}</b>.`;
   }
 }
 
@@ -692,7 +831,7 @@ function setRun(key) {
 
 function buildTwins() {
   if (!twinRuns) return;
-  activeRun = twinRuns.run3 ? 'run3' : (twinRuns.run2 ? 'run2' : null);
+  activeRun = twinRuns.run5 ? 'run5' : (twinRuns.run3 ? 'run3' : (twinRuns.run2 ? 'run2' : null));
   if (!activeRun) {
     $('twins-meta').textContent = 'unavailable';
     $('bridge-state-line').textContent = 'Neural-twins metrics could not be loaded. Serve from the workspace root or copy the two metrics files as documented in web/README.md.';
@@ -768,37 +907,75 @@ function setLoopPrompt(index) {
 
 function buildLoopTables() {
   const n = loop.notes;
-  const tbody = $('loop-metrics').querySelector('tbody');
-  tbody.innerHTML = '';
-  const pctv = (v) => (Number.isFinite(v) ? v.toFixed(2) : '—');
-  const rows = [
-    ['L19 β0.35 · hard ML', 0.0, `${pctv(n.steer.hard)} · all ML ${pctv(n.steer.math)}`],
-    ['DiscoLoop α1.0', pctv(n.disco.stockLoop2), pctv(n.disco.rel10)],
-    ['DiscoLoop α1.5', pctv(n.disco.stockLoop2), pctv(n.disco.rel15)],
-    ['Heal random γ1.0', '0.00', pctv(n.heal.random.rate)],
-    ['Heal structured γ1.0', '0.00', pctv(n.heal.structured.rate)],
-  ];
-  for (const [label, a, b] of rows) {
-    const tr = document.createElement('tr');
-    for (const txt of [label, String(a), String(b)]) {
-      const td = document.createElement('td');
-      td.textContent = txt;
-      tr.appendChild(td);
+  const p4 = n?.phase4;
+  const dec = p4?.lens;
+  const decBody = $('loop-decode')?.querySelector('tbody');
+  if (decBody) {
+    decBody.innerHTML = '';
+    const f3 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(3) : '—');
+    const delta = (x) => (x && Number.isFinite(Number(x.delta))
+      ? `${x.delta >= 0 ? '+' : '−'}${Math.abs(x.delta).toFixed(3)}${x.ci ? ` [${x.ci[0].toFixed(3)}, ${x.ci[1].toFixed(3)}]` : ''}`
+      : '—');
+    const rows = dec ? [
+      ['logit lens', `${f3(dec.logit.l1)} → ${f3(dec.logit.l2)}`, delta(dec.logit)],
+      ['tuned lens', 'test-40', delta(dec.tuned)],
+      ['Patchscope', `${f3(dec.patch.l1)} → ${f3(dec.patch.l2)}`, delta(dec.patch)],
+      ['LatentLens', `0.000 → 0.000`, `coverage ${Number(dec.coverage * 100).toFixed(0)}%`],
+    ] : [['phase-4 decode', 'not loaded', '—']];
+    for (const [a, b, c] of rows) {
+      const tr = document.createElement('tr');
+      for (const txt of [a, b, c]) {
+        const td = document.createElement('td');
+        td.textContent = txt;
+        tr.appendChild(td);
+      }
+      decBody.appendChild(tr);
     }
-    tbody.appendChild(tr);
   }
-  const nbody = $('loop-neurons').querySelector('tbody');
-  nbody.innerHTML = '';
-  for (const row of n.topFlip) {
-    const tr = document.createElement('tr');
-    const c0 = document.createElement('td');
-    c0.textContent = `L${row.layer} n${row.neuron}`;
-    const c1 = document.createElement('td');
-    c1.textContent = Number(row.flipZ).toFixed(2);
-    const c2 = document.createElement('td');
-    c2.textContent = `${Number(row.meanAct1).toFixed(2)} → ${Number(row.meanAct2).toFixed(2)}`;
-    tr.append(c0, c1, c2);
-    nbody.appendChild(tr);
+
+  const held = p4 ? (() => {
+    const s = p4.steer;
+    const l3 = p4.loop3;
+    const pct = (v) => (Number.isFinite(Number(v)) ? `${(Number(v) * 100).toFixed(1)}%` : '—');
+    const ci = (pair) => (pair && pair.ci ? `[${pair.ci[0].toFixed(3)}, ${pair.ci[1].toFixed(3)}]` : '');
+    const signed = (v) => (Number.isFinite(Number(v)) ? `${Number(v) >= 0 ? '+' : '−'}${Math.abs(Number(v)).toFixed(3)}` : '—');
+    return [
+      ['stock Loop 2', pct(l3.stock2), 'reference'],
+      ['stock Loop 3', pct(l3.stock3), 'collapse'],
+      ['Layer-19 β0.35', pct(s.b035), `${signed(s.diff)} ${ci(s)} NULL`],
+      ['random entry', pct(l3.random), 'control'],
+      ['DiscoLoop α1.0', pct(l3.disco), `${signed(l3.diff)} ${ci(l3)}`],
+      ['in-sample β0.35 (p2–3)', '70 → 79%', 'selection artefact'],
+    ];
+  })() : [['phase-4 held-out', 'not loaded', '—']];
+  const tbody = $('loop-heldout')?.querySelector('tbody');
+  if (tbody) {
+    tbody.innerHTML = '';
+    for (const [label, a, b] of held) {
+      const tr = document.createElement('tr');
+      for (const txt of [label, String(a), String(b)]) {
+        const td = document.createElement('td');
+        td.textContent = txt;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+  }
+
+  const nbody = $('loop-neurons')?.querySelector('tbody');
+  if (nbody) {
+    nbody.innerHTML = '';
+    for (const row of n.topFlip) {
+      const tr = document.createElement('tr');
+      const c0 = document.createElement('td');
+      c0.textContent = `L${row.layer} n${row.neuron}`;
+      const c1 = document.createElement('td');
+      c1.textContent = Number(row.flipZ).toFixed(2);
+      const c2 = document.createElement('td');
+      c2.textContent = `${Number(row.meanAct1).toFixed(2)} → ${Number(row.meanAct2).toFixed(2)}`;
+      tr.append(c0, c1, c2);
+      nbody.appendChild(tr);
+    }
   }
 }
 
@@ -821,13 +998,21 @@ function refreshLoopReadout() {
   $('loop-norm').textContent = Number.isFinite(v ? v.norm : loop.norms[loopVisit])
     ? Number(v ? v.norm : loop.norms[loopVisit]).toFixed(0) : '—';
   $('loop-visit-meta').textContent = v ? `entropy ${Number(v.entropy).toFixed(2)}` : '—';
+
+  // Phase-4 decode at this visit: real logit-lens vs Patchscope top-1.
+  const dec = loop.notes?.phase4?.lens;
+  const row = loop.notes?.phase4?.perVisit?.[loopVisit];
+  const fixed = (x) => (Number.isFinite(Number(x)) ? Number(x).toFixed(3) : '—');
+  $('loop-lens-logit').textContent = row ? fixed(row.logit_top1) : '— (visit ≥ 45)';
+  $('loop-lens-patch').textContent = row ? fixed(row.patchscope_top1) : '— (visit ≥ 45)';
+
   const box = $('loop-top5');
   box.innerHTML = '';
   if (v && v.top5?.length) {
     const top = Math.max(...v.top5.map((t) => t.prob), 1e-9);
     for (const t of v.top5) {
-      const row = document.createElement('div');
-      row.className = `top5-row${t === v.top5.find((x) => x.text === p.correct_token_piece) ? ' hit' : ''}`;
+      const rowEl = document.createElement('div');
+      rowEl.className = `top5-row${t === v.top5.find((x) => x.text === p.correct_token_piece) ? ' hit' : ''}`;
       const tt = document.createElement('span');
       tt.className = 'tt';
       tt.textContent = String(t.text) === '' ? '␀' : String(t.text).replace(/ /g, '␣');
@@ -839,8 +1024,8 @@ function refreshLoopReadout() {
       const fill = document.createElement('i');
       fill.style.width = `${Math.max(2, (t.prob / top) * 100)}%`;
       bar.appendChild(fill);
-      row.append(tt, tv, bar);
-      box.appendChild(row);
+      rowEl.append(tt, tv, bar);
+      box.appendChild(rowEl);
     }
   } else {
     const note = document.createElement('p');
@@ -848,11 +1033,24 @@ function refreshLoopReadout() {
     note.textContent = 'Loop-3 extension: lens capture stops at visit 44; this segment shows the real residual norm only.';
     box.appendChild(note);
   }
-  $('loop-caveat').textContent = 'β0.35 and DiscoLoop α were selected in-sample on the same prompt set · Loop 4 is uncured by every intervention · top-12 neuron steering is a causal null (0.00–0.03 answers changed) · n=24 hard / 29 flip prompts. Helix layout and the DiscoLoop radius rescale are schematic; every number shown is measured.';
+
+  const p4 = loop.notes?.phase4;
+  if (p4) {
+    const s = p4.steer;
+    const l3 = p4.loop3;
+    const signed = (x) => (Number.isFinite(Number(x)) ? `${Number(x) >= 0 ? '+' : '−'}${Math.abs(Number(x)).toFixed(3)}` : '—');
+    const ci = (pair) => (pair?.ci ? `[${pair.ci[0].toFixed(3)}, ${pair.ci[1].toFixed(3)}]` : '');
+    const verbal = Number(p4.lens.verbalization * 100).toFixed(1);
+    $('loop-caveat').textContent =
+      `Held-out n=100, single model, greedy only. Layer-19 β0.35 is a NULL: paired ${signed(s.diff)} ${ci(s)} on math/logic (n=${s.n}) — the Phase 2–3 70→79% gain was in-sample selection. ` +
+      `DiscoLoop replicates (${(l3.stock3 * 100).toFixed(0)}% → ${(l3.disco * 100).toFixed(0)}%, CI ${signed(l3.ci?.[0])}..${signed(l3.ci?.[1])}) but anchors Loop 3 to the Loop-2 answer and still trails stock Loop 2 (${(l3.disco * 100).toFixed(0)}% vs ${(l3.stock2 * 100).toFixed(0)}%). ` +
+      `Patchscope: one carrier, one patch site; free-form verbalization ${verbal}%; LatentLens answer coverage ${(p4.lens.coverage * 100).toFixed(0)}% (untested for answers). ` +
+      `LoopMax D3 was NOT run — no acceptance or speedup numbers exist.`;
+  }
 }
 
 function setLoopToggle(kind, on) {
-  if (on && kind !== 'heal' && loop.heal) setLoopToggle('heal', false);
+  if (on && (kind === 'disco' || kind === 'steer') && loop.heal) setLoopToggle('heal', false);
   if (on && kind === 'heal') {
     if (loop.disco) setLoopToggle('disco', false);
     if (loop.steer) setLoopToggle('steer', false);
@@ -860,70 +1058,100 @@ function setLoopToggle(kind, on) {
   if (kind === 'disco') loop.setDisco(on);
   if (kind === 'steer') loop.setSteer(on);
   if (kind === 'heal') loop.setHeal(on);
+  if (kind === 'lens') loop.setLens(on);
   const btn = $(`loop-${kind}`);
+  if (!btn) return;
   btn.classList.toggle('on', on);
   btn.setAttribute('aria-pressed', String(on));
-  btn.querySelector('.tstate').textContent = on ? 'on' : 'off';
+  const state = btn.querySelector('.tstate');
+  if (state) state.textContent = on ? 'on' : 'off';
 }
 
 // ---------- Continuous-SLM UI ----------
-const FACT_CSS = ['#6fa8c8', '#c9a05e', '#9a86c9', '#74b39a'];
+const ROLE_CSS = {
+  initial_request: '#6f8fb3',
+  fact_update: '#dfa14a',
+  barge_in: '#74b39a',
+  sensor_normal: '#6f7f96',
+  sensor_anomaly: '#d98a7a',
+  distractor: '#9a86c9',
+  gen_a: '#74b39a',
+  gen_b: '#dfa14a',
+  alert: '#e08a6f',
+  idle: '#454d5c',
+};
+
+const CATEGORY_ORDER = ['fact_update', 'barge_in', 'silent_monitor', 'distractor', 'long_horizon'];
+
+function episodeKey(ep) {
+  return `${ep.category}:${ep.seed}`;
+}
 
 function buildSlmEpisodes() {
   const list = $('slm-episode-list');
   list.innerHTML = '';
-  const eps = [...slmPayload.replay.pivot_episodes].sort((a, b) => a.seed - b.seed);
+  const eps = [...slmPayload.replay.episodes].sort((a, b) => {
+    const d = CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category);
+    return d !== 0 ? d : a.seed - b.seed;
+  });
   for (const ep of eps) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `episode-row${ep.is_pivot ? '' : ' control'}${ep.seed === slmSeed ? ' sel' : ''}`;
-    btn.dataset.seed = String(ep.seed);
+    btn.className = `episode-row${ep.category === 'long_horizon' ? ' control' : ''}${episodeKey(ep) === slmKey ? ' sel' : ''}`;
+    btn.dataset.key = episodeKey(ep);
     const left = document.createElement('span');
     left.className = 'seed';
-    left.textContent = `#${ep.seed} · ${ep.steps.length} ticks`;
+    left.textContent = `#${ep.seed} · ${ep.category.replace('_', ' ')}/${ep.subtype} · ${ep.steps.length}t`;
     const tag = document.createElement('span');
     tag.className = 'etag';
-    tag.textContent = ep.is_pivot ? `PIVOT t${ep.pivot_tick}` : 'CONTROL';
+    tag.textContent = ep.score?.pass ? 'PASS' : 'FAIL';
     btn.append(left, tag);
-    btn.addEventListener('click', () => setSlmEpisode(ep.seed));
+    btn.addEventListener('click', () => setSlmEpisode(episodeKey(ep)));
     list.appendChild(btn);
   }
-  $('slm-episode-meta').textContent = `${eps.filter((e) => e.is_pivot).length} pivot / ${eps.filter((e) => !e.is_pivot).length} control`;
+  const counts = {};
+  for (const ep of eps) counts[ep.category] = (counts[ep.category] || 0) + 1;
+  $('slm-episode-meta').textContent = CATEGORY_ORDER
+    .filter((c) => counts[c])
+    .map((c) => `${counts[c]}× ${c.replace('_', '-')}`)
+    .join(' · ');
 }
 
 function buildSlmLegend() {
   const box = $('slm-fact-legend');
   box.innerHTML = '';
-  const names = ['north', 'south', 'east', 'west'];
-  names.forEach((name, i) => {
+  const roles = ['initial_request', 'fact_update', 'barge_in', 'sensor_normal', 'sensor_anomaly', 'distractor', 'gen_a', 'gen_b', 'alert'];
+  for (const role of roles) {
     const row = document.createElement('div');
     row.className = 'arc-row';
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.style.background = FACT_CSS[i];
+    dot.style.background = ROLE_CSS[role];
     const label = document.createElement('span');
     label.className = 'an';
-    label.textContent = `F${i} ${name}`;
+    label.textContent = role.replace('_', ' ');
     row.append(dot, label);
     box.appendChild(row);
-  });
+  }
 }
 
-function setSlmEpisode(seed) {
+function setSlmEpisode(key) {
   if (!slmPayload) return;
-  const ep = slmPayload.replay.pivot_episodes.find((e) => e.seed === seed);
+  const ep = slmPayload.replay.episodes.find((e) => episodeKey(e) === key);
   if (!ep) return;
-  slmSeed = seed;
+  slmKey = key;
+  slmSeed = ep.seed;
   slm.build({ episode: ep, metrics: slmPayload.metrics });
   $('slm-scrub').max = String(slm.maxTick);
   setSlmTick(0);
   for (const btn of $('slm-episode-list').querySelectorAll('.episode-row')) {
-    btn.classList.toggle('sel', Number(btn.dataset.seed) === seed);
+    btn.classList.toggle('sel', btn.dataset.key === key);
   }
   if (active === 'slm') {
     applyView(slm.views.reset, true);
     updateSourceLine();
     updateStatus();
+    updateSceneLegend();
   }
 }
 
@@ -931,30 +1159,64 @@ function refreshSlmReadout() {
   if (!slmPayload || !slm.notes) return;
   const n = slm.notes;
   const a = n.aggregate;
-  $('slm-meta').textContent = `seed ${n.seed} · ${n.isPivot ? `pivot t${n.pivotTick}` : 'control'}`;
-  $('slm-stream-acc').textContent = `${a.pivotCorrect}/${a.pivotSlots}`;
-  $('slm-stream-sub').textContent = `pivot slots · ${fmtPct(a.pivotAcc)} · control ${fmtPct(a.controlAcc)}`;
-  $('slm-poll-acc').textContent = `${a.pollPivotCorrect}/${a.pollPivotSlots}`;
-  $('slm-poll-sub').textContent = `${fmtPct(a.pollPivotAcc)} · ${a.pollStale} stale-known · control ${fmtPct(a.pollControlAcc)}`;
-  $('slm-latency-int').textContent = `${Number(a.internalMean).toFixed(2)} ticks (max ${a.internalMax})`;
-  $('slm-latency-emit').textContent = `${Number(a.emittedMean).toFixed(1)} ticks (median ${Number(a.emittedMedian).toFixed(0)})`;
-  $('slm-poll-latency').textContent = `${Number(a.pollLatencyMean).toFixed(2)} ticks mean`;
-  $('slm-probe-current').textContent = fmtPct(a.currentFact);
-  $('slm-probe-pivot').textContent = fmtPct(a.pivotProbe);
-  $('slm-gauge-current').style.width = `${a.currentFact * 100}%`;
-  $('slm-gauge-pivot').style.width = `${a.pivotProbe * 100}%`;
-  $('slm-probe-note').textContent = `pivot_happened crosses at the announce tick in ${Math.round(a.crossingRate * a.crossingN)}/${a.crossingN} pivot episodes (latency 0); mean lead ${Number(a.probeLead).toFixed(2)} ticks before the emitted slot.`;
+  $('slm-meta').textContent = `#${n.seed} · ${n.category.replace('_', ' ')}/${n.subtype}`;
+
+  const cat = a.categories;
+  const card = (id, family, label) => {
+    const row = cat[family];
+    const big = $(`slm-cat-${id}`);
+    const sub = $(`slm-cat-${id}-sub`);
+    if (!row) {
+      if (big) big.textContent = '—';
+      if (sub) sub.textContent = 'not loaded';
+      return;
+    }
+    if (big) big.textContent = `${row.pass}/${row.n}`;
+    if (sub) sub.textContent = label || `${(row.accuracy * 100).toFixed(1)}% rubric pass`;
+  };
+  card('fact', 'fact_update');
+  card('barge', 'barge_in');
+  card('monitor', 'silent_monitor');
+  card('distract', 'distractor');
+
+  const f1 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(1) : '—');
+  const f2 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) : '—');
+  $('slm-latency').textContent = `fact ${f1(a.latency.fact)} · barge ${f1(a.latency.barge)} · monitor ${f1(a.latency.monitor)} ticks`;
+  $('slm-probe-lead').textContent = `${f1(a.probes.leadMean)} ticks mean (median ${f1(a.probes.leadMedian)}, max ${a.probes.leadMax})`;
+  $('slm-probe-cross').textContent =
+    `${Math.round(a.probes.crossingRate * 100)}% of episodes · ${f1(a.probes.crossingLatency)} ticks after event start`;
+  $('slm-false-alarm').textContent = `${a.falseAlarmsTotal ?? '—'} in 40 monitor episodes · alerts ${f1(a.alertLatency)} ticks after anomaly end`;
+  $('slm-long').textContent = a.long
+    ? `${a.long.ticks.toLocaleString('en-US')} ticks · ms/tick ×${Number(a.long.msRatio).toFixed(3)} · VRAM ×${Number(a.long.vramRatio).toFixed(3)} (${a.long.pass ? 'pivot pass' : 'fail'})`
+    : '—';
+
+  const gauge = (id, v, key) => {
+    $(`slm-gauge-${id}`).style.width = `${Math.max(0, Math.min(100, v * 100))}%`;
+    $(`slm-probe-${id}`).textContent = fmtPct(v);
+  };
+  gauge('interrupt', a.probes.interruption, 'interrupt');
+  gauge('distract', a.probes.distractor, 'distract');
+  gauge('goal', a.probes.goalShift, 'goal');
+
   const t = slm.tickInfo();
   if (t) {
-    $('slm-tick-meta').textContent = `t${t.tick} · ${t.kind}`;
-    $('slm-live-choice').textContent = `${t.choiceName}${t.choiceName === t.currentFact ? '' : ` (truth ${t.currentFact})`}`;
-    $('slm-live-poll').textContent = t.poll
-      ? `${['north', 'south', 'east', 'west'][t.poll.known_fact] ?? '—'} · ${t.poll.correct ? '✓' : '✗ stale'}`
-      : '— (first poll t9)';
-    $('slm-live-word').textContent = t.greedyWord || '—';
-    $('slm-live-head').textContent = t.headState;
+    $('slm-tick-meta').textContent = `t${t.tick} · ${t.channel}`;
+    $('slm-live-channel').textContent = t.channel === 'event' ? 'EVENT (input)' : 'GEN (emission)';
+    $('slm-live-role').textContent = `${t.role}${t.inFalseAlarm ? ' · false alarm' : ''}`;
+    $('slm-live-input').textContent = t.channel === 'event' ? `"${t.input.replace(/\n/g, '␤')}"` : '—';
+    $('slm-live-emit').textContent = t.idle ? '<idle>' : `"${t.emitted.replace(/\n/g, '␤')}"`;
+    $('slm-live-gen').textContent = t.genText ? t.genText.slice(-120) : '—';
+    $('slm-live-score').textContent = `${t.score?.pass ? 'PASS' : 'FAIL'} · new fact ${t.score?.new_fact_present ? '✓' : '✗'} · stale ${t.score?.stale_count ?? '—'}`;
   }
-  $('slm-caveat').textContent = `Head-only arm (LoRA not fired: restored val macro-F1 1.0000 ≥ 0.85) · fixed utterance template (free-greedy agreement 0.9942) · SAE #${a.saeFeature} AUC ${Number(a.saeAuc).toFixed(3)} — weak and off-distribution; linear probes are the credible monitor. Probe track shows the reported crossing (binary), not a per-tick activation trace.`;
+
+  const tokens = a.tokensPerEp;
+  const factRatio = tokens.pollFactEp && tokens.streamFactEp ? tokens.pollFactEp / tokens.streamFactEp : null;
+  const monRatio = tokens.pollMonitorEp && tokens.streamMonitorEp ? tokens.pollMonitorEp / tokens.streamMonitorEp : null;
+  $('slm-caveat').textContent =
+    `Single seed; identical-spec attempt 1 landed in a memorization regime at 0/40 — treat these as one draw. ` +
+    `Cat-5 silence: 0 false alarms in the trained ≤50-tick range, but ${(2100).toLocaleString('en-US')} non-idle emissions across the two 1,050-tick idle stretches (silence does not extrapolate). ` +
+    `Polling wall-clock is lower (${f2(tokens.pollFactWall)} s vs ${f2(tokens.streamFactWall)} s per fact episode) only because each poll is one parallel full-sequence re-forward: it processes ${Math.round(tokens.pollFactEp)} vs ${Math.round(tokens.streamFactEp)} positions (${factRatio ? `${factRatio.toFixed(1)}×` : '—'}), monitor ${Math.round(tokens.pollMonitorEp)} vs ${Math.round(tokens.streamMonitorEp)} (${monRatio ? `${monRatio.toFixed(1)}×` : '—'}). ` +
+    `Rubric is lexical (no LLM judge); recipe pivots are the weak domain (3/7), and probe leads are schedule-relative.`;
 }
 
 
@@ -1026,6 +1288,7 @@ function initUI() {
   $('loop-disco').addEventListener('click', () => setLoopToggle('disco', !loop.disco));
   $('loop-steer').addEventListener('click', () => setLoopToggle('steer', !loop.steer));
   $('loop-heal').addEventListener('click', () => setLoopToggle('heal', !loop.heal));
+  $('loop-lens').addEventListener('click', () => setLoopToggle('lens', !loop.lens));
   $('loop-play').addEventListener('click', toggleLoopPlay);
   $('loop-scrub').addEventListener('input', (e) => {
     setLoopPlaying(false);
@@ -1151,9 +1414,9 @@ async function boot() {
       buildLoopTables();
       $('loop-scrub').max = '65';
       loop.setPrompt(loopPromptIndex);
-      setLoopVisit(0);
+      setLoopVisit(16);
       $('loop-meta').textContent = `${payload.frames.prompts.length} prompts × 44 visits`;
-      if (active === 'loop') { updateSourceLine(); updateStatus(); }
+      if (active === 'loop') { updateSourceLine(); updateStatus(); updateSceneLegend(); }
       return payload;
     })
     .catch((err) => {
@@ -1166,12 +1429,13 @@ async function boot() {
   const slmTask = loadSlm()
     .then((payload) => {
       slmPayload = payload;
-      const eps = payload.replay.pivot_episodes;
-      const prefer = eps.find((e) => e.seed === 500012 && e.is_pivot) || eps.find((e) => e.is_pivot) || eps[0];
-      setSlmEpisode(prefer.seed);
+      const eps = payload.replay.episodes;
+      const prefer = eps.find((e) => e.category === 'fact_update' && e.seed === 900000)
+        || eps.find((e) => e.category === 'fact_update') || eps[0];
+      setSlmEpisode(episodeKey(prefer));
       buildSlmEpisodes();
       buildSlmLegend();
-      if (active === 'slm') { updateSourceLine(); updateStatus(); }
+      if (active === 'slm') { updateSourceLine(); updateStatus(); updateSceneLegend(); }
       return payload;
     })
     .catch((err) => {
@@ -1187,6 +1451,7 @@ async function boot() {
   await loopTask;
   await slmTask;
   updateSourceLine();
+  updateSceneLegend();
 
   window.mechViewer = {
     ready: Boolean(flyPayload),
@@ -1226,7 +1491,11 @@ async function boot() {
         loopDisco: loop.disco,
         loopSteer: loop.steer,
         loopHeal: loop.heal,
+        loopLens: loop.lens,
+        loopPhase4: Boolean(loop.notes?.phase4),
+        slmKey,
         slmSeed,
+        slmCategory: slm.notes?.category ?? null,
         slmTick,
         run: activeRun,
         bridge: twins.state,

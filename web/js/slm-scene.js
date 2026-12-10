@@ -1,28 +1,59 @@
-// Scene 4 — Continuous-SLM: one real 10 Hz pivot episode replayed as two
-// timeline lanes (full-duplex streaming vs supervised polling) with the
-// pivot_happened probe crossing above them.
+// Scene 4 — Continuous-SLM (Phase 4): one real open-ended full-duplex replay
+// episode drawn as two tick lanes — the incoming natural-language EVENT stream
+// and the model's own GEN emissions — sharing one 10 Hz position stream.
 //
 // Everything is read at runtime from continuous-slm/reports:
-//  - replay-phase2.json: per-tick world features, candidate fact logits,
-//    greedy words, head logits (streaming lane, real greedy decode)
-//  - metrics-phase2.json: polling slot records (known fact / correctness),
-//    aggregate pivot accuracy, internal + emitted latency, linear probes,
-//    SAE feature AUCs.
-// The lane layout is schematic; every bead, diamond, check and number is a
+//  - replay-phase4-openended.json: per-tick channel/role/input/emitted token,
+//    real events with tick spans, gen texts, rubric score, false-alarm ticks
+//  - metrics-phase4-openended.json: held-out category scores, post-event
+//    latency, brain-monitor probes, polling/turn-based baselines, long-horizon
+//    latency/VRAM and the explicit caveats' source numbers.
+// The lane layout is schematic; every bead, bracket, label and number is a
 // real recorded value.
 
 import * as THREE from 'three';
 import { clamp, dotTexture, ringTexture, textSprite } from './scene-util.js';
 
-const FACTS = ['north', 'south', 'east', 'west'];
-const FACT_HEX = [0x6fa8c8, 0xc9a05e, 0x9a86c9, 0x74b39a];
-const Y_STREAM = 1.95;
-const Y_POLL = 0.98;
-const Y_PROBE = 2.9;
-const POLL_INTERVAL = 10;
+const EVENT_Y = 2.6;
+const GEN_Y = 1.12;
+const PROBE_Y = 3.42;
 
-function factName(i) {
-  return Number.isInteger(i) && i >= 0 && i < FACTS.length ? FACTS[i] : '—';
+const ROLE_HEX = {
+  initial_request: 0x6f8fb3,
+  fact_update: 0xdfa14a,
+  barge_in: 0x74b39a,
+  sensor_normal: 0x6f7f96,
+  sensor_anomaly: 0xd98a7a,
+  distractor: 0x9a86c9,
+  gen_a: 0x74b39a,
+  gen_b: 0xdfa14a,
+  alert: 0xe08a6f,
+  idle: 0x454d5c,
+};
+
+const ROLE_LABEL = {
+  initial_request: 'REQUEST',
+  fact_update: 'FACT UPDATE',
+  barge_in: 'BARGE-IN',
+  sensor_normal: 'SENSOR NORMAL',
+  sensor_anomaly: 'SENSOR ANOMALY',
+  distractor: 'DISTRACTOR',
+  gen_a: 'GEN A',
+  gen_b: 'GEN B',
+  alert: 'ALERT',
+  idle: 'IDLE',
+};
+
+function roleHex(role) {
+  return ROLE_HEX[role] ?? 0x6f7f96;
+}
+
+function roleLabel(role) {
+  return ROLE_LABEL[role] ?? String(role || '').toUpperCase();
+}
+
+function isIdle(step) {
+  return step.channel === 'gen' && String(step.emitted_text || '').trim() === 'idle';
 }
 
 export class SlmScene {
@@ -32,10 +63,10 @@ export class SlmScene {
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.views = {
-      reset: { pos: [5.6, 3.4, 6.6], target: [0.25, 1.8, 0] },
-      top: { pos: [0.25, 8.0, 0.01], target: [0.25, 1.8, 0] },
-      side: { pos: [9.0, 2.0, 0], target: [0.25, 1.8, 0] },
-      front: { pos: [0.25, 2.0, 8.8], target: [0.25, 1.8, 0] },
+      reset: { pos: [0.25, 2.0, 8.2], target: [0.25, 1.9, 0] },
+      top: { pos: [0.25, 8.4, 0.01], target: [0.25, 1.85, 0] },
+      side: { pos: [9.2, 2.05, 0], target: [0.25, 1.85, 0] },
+      front: { pos: [0.25, 2.05, 9.0], target: [0.25, 1.85, 0] },
     };
     this.minDistance = 2.8;
     this.maxDistance = 20;
@@ -69,73 +100,128 @@ export class SlmScene {
   build(entry) {
     this._clear();
     const { episode, metrics } = entry;
-    if (!episode || !Array.isArray(episode.steps) || !metrics?.pivot_benchmark) {
-      throw new Error('continuous-slm replay/metrics artifacts are incomplete');
+    if (!episode || !Array.isArray(episode.steps) || !metrics?.results_by_mode?.streaming) {
+      throw new Error('continuous-slm phase-4 replay/metrics artifacts are incomplete');
     }
     this.episode = episode;
     this.metrics = metrics;
     const steps = episode.steps;
     this.steps = steps;
-    const maxTick = steps[steps.length - 1].tick;
-    this.maxTick = Math.max(1, maxTick);
-    const xOf = (t) => -3.0 + (t / this.maxTick) * 6.2;
-    this.xOf = xOf;
+    const maxTick = Math.max(1, steps[steps.length - 1].tick);
+    this.maxTick = maxTick;
+    this.xOf = (t) => -3.0 + (t / maxTick) * 6.2;
 
-    const polls = (metrics.pivot_supervised_polling?.records || []).filter((r) => r.seed === episode.seed);
-    const firstPostSlot = episode.is_pivot
-      ? steps.find((s) => s.kind === 'token' && s.tick >= episode.pivot_tick && FACTS.includes(String(s.greedy_word).trim()))
-      : null;
-    const lead = episode.is_pivot && firstPostSlot ? firstPostSlot.tick - episode.pivot_tick : null;
-    const flipStep = episode.is_pivot
-      ? steps.find((s) => s.tick >= episode.pivot_tick && s.candidate_choice === episode.fact1)
-      : null;
+    const firstPost = Number.isFinite(episode.first_post_event_emission_tick)
+      ? episode.first_post_event_emission_tick : null;
+    const arrival = Number.isFinite(episode.arrival_tick) ? episode.arrival_tick : null;
+    // The schedule's arrival tick identifies the relevant mid event (the
+    // anomaly for monitor episodes, the fact update for long-horizon ones),
+    // not merely the first non-initial event.
+    const midEvent = arrival != null
+      ? ((episode.events || []).find((e) => arrival >= e.start_tick && arrival <= e.end_tick)
+        || (episode.events || []).find((e) => e.role !== 'initial_request') || null)
+      : ((episode.events || []).find((e) => e.role !== 'initial_request') || null);
+    const falseAlarms = Array.isArray(episode.false_alarm_ticks) ? episode.false_alarm_ticks : [];
 
-    const agg = metrics.pivot_benchmark;
-    const lat = agg.internal_and_emitted_latency || {};
-    const probes = metrics.brain_monitor?.linear_probes || {};
-    const saeTop = metrics.brain_monitor?.sae?.analysis?.top_features_post_vs_pre?.[0];
+    const st = metrics.results_by_mode.streaming;
+    const tb = metrics.results_by_mode.turnbased;
+    const poll = metrics.results_by_mode.polling;
+    const cat = metrics.streaming_scores_by_category || {};
+    const catTotals = {};
+    for (const [key, row] of Object.entries(cat)) {
+      const family = key.includes('/') ? key.split('/')[0] : key;
+      const acc = catTotals[family] || (catTotals[family] = { n: 0, pass: 0 });
+      acc.n += Number(row.n) || 0;
+      acc.pass += Number(row.pass) || 0;
+    }
+    for (const acc of Object.values(catTotals)) acc.accuracy = acc.n ? acc.pass / acc.n : null;
+    const per = (row) => (row && row.n ? row / row.n : null);
+    const probes = metrics.brain_monitor_probes?.test || {};
+    const lead = probes.interruption_lead_time || {};
+    const lh = metrics.long_horizon?.[String(episode.seed)] || null;
+    const lhU = metrics.long_horizon_uncapped_ablation || null;
+
     this.notes = {
       seed: episode.seed,
-      isPivot: episode.is_pivot,
-      fact0: episode.fact0,
-      fact1: episode.fact1,
-      pivotTick: episode.pivot_tick,
-      lead,
-      firstPostSlot: firstPostSlot?.tick ?? null,
-      flipTick: flipStep?.tick ?? null,
-      flipLag: flipStep && episode.is_pivot ? flipStep.tick - episode.pivot_tick : null,
+      category: episode.category,
+      subtype: episode.subtype,
       ticks: steps.length,
-      polls,
+      events: episode.events || [],
+      meta: episode.meta || {},
+      genTexts: episode.gen_texts || {},
+      score: episode.score || null,
+      falseAlarms,
+      arrival,
+      firstPost,
+      midEvent,
+      eventLead: midEvent && firstPost != null ? firstPost - midEvent.start_tick : null,
       aggregate: {
-        pivotSlots: agg.teacher_forced?.pivot?.slots ?? 110,
-        pivotCorrect: agg.teacher_forced?.pivot?.choice_correct ?? 110,
-        pivotAcc: agg.teacher_forced?.pivot?.choice_accuracy ?? 1.0,
-        controlAcc: agg.teacher_forced?.control?.choice_accuracy ?? 0.9634,
-        pollPivotSlots: metrics.pivot_supervised_polling?.per_group?.pivot?.slots ?? 110,
-        pollPivotCorrect: metrics.pivot_supervised_polling?.per_group?.pivot?.correct ?? 62,
-        pollPivotAcc: metrics.pivot_supervised_polling?.per_group?.pivot?.accuracy ?? 0.5636,
-        pollControlAcc: metrics.pivot_supervised_polling?.per_group?.control?.accuracy ?? 1.0,
-        pollStale: metrics.pivot_supervised_polling?.per_group?.pivot?.stale_known ?? 44,
-        internalMean: lat.internal_latency_ticks?.mean ?? 0.3636,
-        internalMax: lat.internal_latency_ticks?.max ?? 1,
-        emittedMean: lat.emitted_latency_ticks?.mean ?? 3.6,
-        emittedMedian: lat.emitted_latency_ticks?.median ?? 3,
-        pollLatencyMean: metrics.pivot_supervised_polling?.poll_first_known_latency_ticks?.mean ?? 4.8909,
-        currentFact: probes.test?.current_fact?.accuracy_all_steps ?? 0.9715,
-        pivotProbe: probes.test?.pivot_happened?.accuracy_all_steps ?? 0.9557,
-        crossingRate: probes.test?.pivot_happened_lead_time?.crossing_rate ?? 1.0,
-        crossingN: probes.test?.pivot_happened_lead_time?.pivot_episodes ?? 26,
-        probeLead: probes.test?.pivot_happened_lead_time?.lead_before_first_post_pivot_slot_ticks?.mean ?? 3.8077,
-        saeFeature: saeTop?.feature ?? 7850,
-        saeAuc: saeTop?.auc_post_vs_pre ?? 0.3264,
+        categories: catTotals,
+        // streaming per-category latency (ticks from mid-event start)
+        latency: {
+          fact: st.fact_update?.post_event_latency_ticks?.mean ?? null,
+          barge: st.barge_in?.post_event_latency_ticks?.mean ?? null,
+          monitor: st.silent_monitor?.post_event_latency_ticks?.mean ?? null,
+          distractor: st.distractor?.post_event_latency_ticks?.mean ?? null,
+          long: st.long_horizon?.post_event_latency_ticks?.mean ?? null,
+        },
+        alertLatency: st.silent_monitor?.alert_latency_from_anomaly_end_ticks?.mean ?? null,
+        alertN: st.silent_monitor?.alert_latency_from_anomaly_end_ticks?.n ?? null,
+        falseAlarmsTotal: st.silent_monitor?.false_alarms_total ?? null,
+        staleClaims: st.fact_update?.stale_claims_total ?? null,
+        tokensPerEp: {
+          streamFact: per(st.fact_update?.tokens_processed_total),
+          streamFactEp: st.fact_update?.n ? st.fact_update.tokens_processed_total / st.fact_update.n : null,
+          pollFactEp: poll.fact_update?.n ? poll.fact_update.tokens_processed_total / poll.fact_update.n : null,
+          streamMonitorEp: st.silent_monitor?.n
+            ? st.silent_monitor.tokens_processed_total / st.silent_monitor.n : null,
+          pollMonitorEp: poll.silent_monitor?.n
+            ? poll.silent_monitor.tokens_processed_total / poll.silent_monitor.n : null,
+          streamFactWall: st.fact_update?.n ? st.fact_update.wall_s_total / st.fact_update.n : null,
+          pollFactWall: poll.fact_update?.n ? poll.fact_update.wall_s_total / poll.fact_update.n : null,
+        },
+        probes: {
+          interruption: probes.interruption_detected?.accuracy ?? null,
+          distractor: probes.distractor_vs_relevant?.accuracy ?? null,
+          goalShift: probes.current_goal_shift?.accuracy ?? null,
+          crossingRate: lead.crossing_rate ?? null,
+          crossingLatency: lead.latency_from_mid_event_start_ticks?.mean ?? null,
+          leadMean: lead.lead_before_emitted_pivot_ticks?.mean ?? null,
+          leadMedian: lead.lead_before_emitted_pivot_ticks?.median ?? null,
+          leadMax: lead.lead_before_emitted_pivot_ticks?.values
+            ? Math.max(...lead.lead_before_emitted_pivot_ticks.values) : null,
+        },
+        turnbased: {
+          factTokens: tb.fact_update?.n ? tb.fact_update.tokens_processed_total / tb.fact_update.n : null,
+          factLatency: tb.fact_update?.post_event_latency_ticks?.mean ?? null,
+          factLatencyScheduled: tb.fact_update?.latency_vs_scheduled_arrival_ticks?.mean ?? null,
+        },
+        long: lh ? {
+          ticks: lh.ticks_fed,
+          msRatio: lh.ms_per_tick?.ratio_last_first ?? null,
+          vramRatio: lh.vram_mb?.ratio_last_first ?? null,
+          vramLast: lh.vram_mb?.last100_mean ?? null,
+          pass: lh.score?.pass ?? null,
+        } : null,
+        longUncapped: lhU ? {
+          vramFirst: lhU.vram_first_mb ?? null,
+          vramLast: lhU.vram_last_mb ?? null,
+        } : null,
+        training: {
+          steps: metrics.training?.optimizer_steps ?? null,
+          params: metrics.training?.trainable_param_count ?? null,
+          bestEpoch: metrics.training?.best_epoch ?? null,
+          valTF: metrics.training?.best_val_tf_loss ?? null,
+        },
+        kvCap: 256,
       },
     };
 
     this._buildAxes();
-    this._buildStreamingLane();
-    this._buildPollingLane();
-    this._buildPivotMarks();
-    this._buildProbeTrack();
+    this._buildEvents();
+    this._buildStreams();
+    this._buildMarks();
+    this._buildProbe();
     this._buildCursor();
     this.setTick(this.tick);
     return this;
@@ -143,265 +229,222 @@ export class SlmScene {
 
   _buildAxes() {
     const labels = [
-      { text: 'STREAMING · full duplex', y: Y_STREAM + 0.2, color: '#cfd8e6' },
-      { text: 'SUPERVISED POLLING · every 10 ticks', y: Y_POLL + 0.2, color: '#8fa2bb' },
-      { text: 'pivot_happened probe', y: Y_PROBE + 0.18, color: '#a9d3bd' },
+      { text: 'EVENT · incoming tokens (one per 10 Hz tick)', y: EVENT_Y + 0.2, color: '#aab6c9' },
+      { text: 'GEN · emitted tokens ( free-form English / <idle> )', y: GEN_Y + 0.2, color: '#d6dee9' },
+      { text: 'interruption_detected · linear probe', y: PROBE_Y + 0.2, color: '#a9d3bd' },
     ];
     for (const l of labels) {
-      const s = textSprite(l.text, { color: l.color, size: 25, scale: 0.86 });
-      s.position.set(-3.42, l.y, 0);
+      const s = textSprite(l.text, { color: l.color, size: 24, scale: 1.35 });
+      s.position.set(-2.18, l.y, 0);
       this.group.add(s);
     }
-    const base = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(this.xOf(0), 0.55, 0),
-        new THREE.Vector3(this.xOf(this.maxTick), 0.55, 0),
-      ]),
-      new THREE.LineBasicMaterial({ color: 0x7f8ea6, transparent: true, opacity: 0.18 })
-    );
-    this.group.add(base);
-    const tickLabel = textSprite(`0 … ${this.maxTick} ticks @ 10 Hz`, {
-      color: '#5c6577', size: 22, scale: 0.78,
+    const t = this.maxTick;
+    const tickLabel = textSprite(`0 … ${t} ticks @ 10 Hz · ${this.notes.ticks} fed positions`, {
+      color: '#5c6577', size: 22, scale: 1.1,
     });
-    tickLabel.position.set(-3.42, 0.4, 0);
+    tickLabel.position.set(-2.18, 0.42, 0);
     this.group.add(tickLabel);
+    for (const [y, color] of [[EVENT_Y, 0x4b566b], [GEN_Y, 0x4b566b]]) {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(this.xOf(0), y, 0),
+          new THREE.Vector3(this.xOf(this.maxTick), y, 0),
+        ]),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45 })
+      );
+      this.group.add(line);
+    }
   }
 
-  _buildStreamingLane() {
-    const pts = [];
-    const cols = [];
-    const c = new THREE.Color();
-    for (const s of this.steps) {
-      const p = new THREE.Vector3(this.xOf(s.tick), Y_STREAM, 0);
-      pts.push(p);
-      const choice = Number.isInteger(s.candidate_choice) ? s.candidate_choice : -1;
-      c.setHex(choice >= 0 ? FACT_HEX[choice] : 0x6f7f96);
-      cols.push(c.r, c.g, c.b);
+  _buildEvents() {
+    this.notes.events.forEach((ev, i) => {
+      const color = roleHex(ev.role);
+      const x0 = this.xOf(ev.start_tick);
+      const x1 = this.xOf(ev.end_tick);
+      if (x1 - x0 > 0.02) {
+        const band = new THREE.Mesh(
+          new THREE.PlaneGeometry(x1 - x0, 0.16),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false })
+        );
+        band.position.set((x0 + x1) / 2, EVENT_Y, -0.02);
+        this.group.add(band);
+      }
+      const bracket = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x0, EVENT_Y - 0.09, 0), new THREE.Vector3(x0, EVENT_Y + 0.09, 0),
+          new THREE.Vector3(x0, EVENT_Y + 0.09, 0), new THREE.Vector3(x1, EVENT_Y + 0.09, 0),
+          new THREE.Vector3(x1, EVENT_Y + 0.09, 0), new THREE.Vector3(x1, EVENT_Y - 0.09, 0),
+        ]),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8 })
+      );
+      this.group.add(bracket);
+      const text = String(ev.text || '').replace(/\s+/g, ' ');
+      const longEp = this.maxTick > 300;
+      const labelText = longEp
+        ? `${roleLabel(ev.role)} · t${ev.start_tick}`
+        : `${roleLabel(ev.role)} · t${ev.start_tick}–${ev.end_tick} · ${text.slice(0, 46)}${text.length > 46 ? '…' : ''}`;
+      const label = textSprite(labelText, {
+        color: ev.role === 'sensor_anomaly' ? '#e6b2a6' : '#9aa6b8', size: 21, scale: longEp ? 0.9 : 1.2,
+      });
+      label.position.set(Math.min(Math.max(x0 + 0.05, -2.18), 1.15), EVENT_Y - 0.55 - (longEp ? (i % 2) * 0.16 : 0), 0);
+      this.group.add(label);
+    });
+  }
 
-      const token = s.kind === 'token';
+  _buildStreams() {
+    const seenLabel = new Set();
+    for (const s of this.steps) {
+      const isEvent = s.channel === 'event';
+      const y = isEvent ? EVENT_Y : GEN_Y;
+      const color = roleHex(s.role);
+      const idle = isIdle(s);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
         map: this.dotTex,
-        color: choice >= 0 ? new THREE.Color(FACT_HEX[choice]) : new THREE.Color(0x6f7f96),
+        color: new THREE.Color(color),
         transparent: true,
         depthTest: false,
         depthWrite: false,
-        opacity: 0.95,
+        opacity: idle ? 0.5 : 0.95,
       }));
-      sprite.position.copy(p);
-      sprite.scale.setScalar(token ? 0.085 : 0.06);
+      sprite.position.set(this.xOf(s.tick), y, 0.01);
+      const base = isEvent ? 0.05 : (idle ? 0.032 : 0.075);
+      sprite.scale.setScalar(base);
       sprite.renderOrder = 4;
       this.group.add(sprite);
-      this.beads.push({ tick: s.tick, sprite, lane: 'stream', base: token ? 0.085 : 0.06 });
+      this.beads.push({ tick: s.tick, sprite, lane: isEvent ? 'event' : 'gen', base });
 
-      if (s.kind === 'announce' || s.kind === 'refresh') {
-        const ring = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: this.ringTex, transparent: true, depthTest: false, opacity: s.kind === 'announce' ? 0.5 : 0.18,
-        }));
-        ring.position.copy(p);
-        ring.scale.setScalar(0.11);
-        this.group.add(ring);
+      // Token labels: first tokens of each gen segment, and every event's
+      // first input token — enough to read the stream without clutter.
+      if (!isEvent) {
+        if (idle) continue;
+        const first = !seenLabel.has(s.role);
+        const longEp = this.maxTick > 300;
+        if (!first && (longEp || s.tick % 9 !== 0)) continue;
+        if (first) seenLabel.add(s.role);
+        const text = String(s.emitted_text || '').replace(/\s+/g, ' ');
+        if (!text.trim()) continue;
+        const tag = textSprite(text.slice(0, 18), { color: '#77839a', size: 19, scale: 0.34 });
+        tag.position.set(this.xOf(s.tick), GEN_Y - 0.17, 0);
+        this.group.add(tag);
       }
     }
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    this.group.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.55,
-    })));
-
-    // Fact slots echoed on the streaming lane (real greedy fact word).
-    for (const s of this.steps) {
-      if (s.kind !== 'token') continue;
-      const word = String(s.greedy_word).trim();
-      if (!FACTS.includes(word)) continue;
-      const fact = FACTS.indexOf(word);
-      const ok = fact === s.current_fact;
-      const mark = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.055),
-        new THREE.MeshBasicMaterial({
-          color: FACT_HEX[fact], transparent: true, opacity: 0.95, depthWrite: false,
-        })
-      );
-      mark.position.set(this.xOf(s.tick), Y_STREAM + 0.16, 0);
-      this.group.add(mark);
-      const tag = textSprite(ok ? '✓' : '✗', {
-        color: ok ? '#a9d3bd' : '#e0a89c', size: 30, scale: 0.24,
-      });
-      tag.position.set(this.xOf(s.tick) + 0.12, Y_STREAM + 0.32, 0);
-      this.group.add(tag);
-    }
-
-    // Greedy utterance, one word per tick, under the lane.
-    for (const s of this.steps) {
-      if (s.kind !== 'token') continue;
-      const t = textSprite(String(s.greedy_word).trim(), {
-        color: '#6f7f96', size: 20, scale: 0.34,
-      });
-      t.position.set(this.xOf(s.tick), Y_STREAM - 0.2, 0);
-      this.group.add(t);
-    }
   }
 
-  _buildPollingLane() {
-    const recs = this.notes.polls || [];
-    if (!recs.length) {
-      const s = textSprite('no polling record for this episode', { color: '#8a94a6', size: 22, scale: 0.8 });
-      s.position.set(0, Y_POLL + 0.3, 0);
-      this.group.add(s);
-      return;
-    }
-    const pts = [];
-    for (const s of this.steps) {
-      pts.push(new THREE.Vector3(this.xOf(s.tick), Y_POLL, 0));
-    }
-    const laneGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    const dashed = new THREE.Line(laneGeo, new THREE.LineDashedMaterial({
-      color: 0x6f7f96, transparent: true, opacity: 0.25, dashSize: 0.06, gapSize: 0.05,
-    }));
-    dashed.computeLineDistances();
-    this.group.add(dashed);
-
-    for (const r of recs) {
-      const x = this.xOf(r.slot_tick);
-      const fact = r.known_fact;
-      const diamond = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.07),
-        new THREE.MeshBasicMaterial({
-          color: FACT_HEX[fact] ?? 0x6f7f96, transparent: true, opacity: 0.95, depthWrite: false,
-        })
-      );
-      diamond.position.set(x, Y_POLL, 0);
-      this.group.add(diamond);
-      const tag = textSprite(r.correct ? '✓' : '✗', {
-        color: r.correct ? '#a9d3bd' : '#e0a89c', size: 30, scale: 0.26,
-      });
-      tag.position.set(x + 0.14, Y_POLL - 0.26, 0);
-      this.group.add(tag);
-      const known = textSprite(`poll knows ${factName(r.known_fact)}${r.correct ? '' : ' (stale)'}`, {
-        color: r.correct ? '#77839a' : '#e0a89c', size: 20, scale: 0.56,
-      });
-      known.position.set(x, Y_POLL - 0.46, 0);
-      this.group.add(known);
-    }
-
-    for (let t = POLL_INTERVAL - 1; t <= this.maxTick; t += POLL_INTERVAL) {
-      const x = this.xOf(t);
-      const tick = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.ringTex, transparent: true, depthTest: false, opacity: 0.35,
-      }));
-      tick.position.set(x, Y_POLL, 0);
-      tick.scale.setScalar(0.16);
-      this.group.add(tick);
-      const label = textSprite('poll', { color: '#5c6577', size: 20, scale: 0.34 });
-      label.position.set(x, Y_POLL + 0.2, 0);
-      this.group.add(label);
-    }
-  }
-
-  _buildPivotMarks() {
-    if (!this.episode.is_pivot) {
-      const s = textSprite('CONTROL EPISODE · no fact change', {
-        color: '#8fa2bb', size: 24, scale: 1.15,
-      });
-      s.position.set(0, 3.45, 0);
-      this.group.add(s);
-      return;
-    }
-    const px = this.xOf(this.episode.pivot_tick);
+  _buildMarks() {
+    const n = this.notes;
+    if (!n.midEvent) return;
+    const ev = n.midEvent;
+    const px = this.xOf(ev.start_tick);
     const pillar = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(px, 0.62, 0),
-        new THREE.Vector3(px, 3.15, 0),
+        new THREE.Vector3(px, GEN_Y - 0.28, 0),
+        new THREE.Vector3(px, EVENT_Y + 0.22, 0),
       ]),
       new THREE.LineBasicMaterial({ color: 0xdfa14a, transparent: true, opacity: 0.55 })
     );
     this.group.add(pillar);
-    const label = textSprite(`pivot announce t${this.episode.pivot_tick} · ${factName(this.episode.fact0)} → ${factName(this.episode.fact1)}`, {
-      color: '#e6cfa8', size: 23, scale: 1.1,
-    });
-    label.position.set(Math.min(px + 0.9, 1.9), 3.5, 0);
-    this.group.add(label);
 
-    if (this.notes.flipTick != null) {
-      const fx = this.xOf(this.notes.flipTick);
+    if (n.firstPost != null) {
+      const fx = this.xOf(n.firstPost);
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.ringTex, transparent: true, depthTest: false, opacity: 0.95,
+        map: ev.role === 'sensor_anomaly' ? this.ringRedTex : this.ringTex,
+        transparent: true, depthTest: false, opacity: 0.95,
       }));
-      ring.position.set(fx, Y_STREAM, 0);
-      ring.scale.setScalar(0.22);
+      ring.position.set(fx, EVENT_Y, 0);
+      ring.scale.setScalar(0.2);
       this.group.add(ring);
-      const tag = textSprite(`internal flip +${this.notes.flipLag} tick`, {
-        color: '#f2d6a7', size: 22, scale: 0.8,
-      });
-      tag.position.set(fx, Y_STREAM + 0.55, 0);
+      const leadTag = textSprite(
+        `mid event t${ev.start_tick} → first emission t${n.firstPost} · ${n.eventLead} ticks`,
+        { color: '#e6cfa8', size: 21, scale: 1.35 }
+      );
+      leadTag.position.set(Math.min(fx + 1.15, 1.75), EVENT_Y + 0.26, 0);
+      this.group.add(leadTag);
+
+      const bracketY = EVENT_Y - 0.24;
+      const bracket = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(px, bracketY - 0.05, 0), new THREE.Vector3(px, bracketY, 0),
+          new THREE.Vector3(px, bracketY, 0), new THREE.Vector3(fx, bracketY, 0),
+          new THREE.Vector3(fx, bracketY, 0), new THREE.Vector3(fx, bracketY - 0.05, 0),
+        ]),
+        new THREE.LineBasicMaterial({ color: 0xdfa14a, transparent: true, opacity: 0.7 })
+      );
+      this.group.add(bracket);
+    }
+
+    // Anomaly alert: the first emission tick after the anomaly event.
+    if (ev.role === 'sensor_anomaly' && n.firstPost != null) {
+      const tag = textSprite('alert · 0 false alarms', { color: '#e6b2a6', size: 21, scale: 0.9 });
+      tag.position.set(this.xOf(n.firstPost) + 0.2, GEN_Y + 0.24, 0);
       this.group.add(tag);
     }
-    if (this.notes.firstPostSlot != null) {
-      const sx = this.xOf(this.notes.firstPostSlot);
-      const tag = textSprite('emitted slot', {
-        color: '#a9d3bd', size: 20, scale: 0.5,
+
+    // Long-horizon silence failure: real false-alarm ticks, drawn as a band.
+    if (n.falseAlarms.length > 20) {
+      const fa0 = Math.min(...n.falseAlarms);
+      const fa1 = Math.max(...n.falseAlarms);
+      const x0 = this.xOf(fa0);
+      const x1 = this.xOf(fa1);
+      const band = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(0.02, x1 - x0), 0.1),
+        new THREE.MeshBasicMaterial({ color: 0xd98a7a, transparent: true, opacity: 0.35, depthWrite: false })
+      );
+      band.position.set((x0 + x1) / 2, GEN_Y + 0.08, 0);
+      this.group.add(band);
+      const tag = textSprite(
+        `${n.falseAlarms.length.toLocaleString('en-US')} non-idle emissions in the long idle stretch (silence does not extrapolate)`,
+        { color: '#e0a89c', size: 21, scale: 2.0 }
+      );
+      tag.position.set(Math.min((x0 + x1) / 2, 0.9), GEN_Y + 0.34, 0);
+      this.group.add(tag);
+    }
+    if (n.category === 'silent_monitor' && n.subtype === 'idle_only') {
+      const tag = textSprite('idle-only episode · 0 non-idle emissions · monitor pass', {
+        color: '#a9d3bd', size: 21, scale: 1.3,
       });
-      tag.position.set(sx + 0.28, Y_STREAM + 0.24, 0);
+      tag.position.set(-1.4, GEN_Y + 0.24, 0);
       this.group.add(tag);
     }
   }
 
-  _buildProbeTrack() {
+  _buildProbe() {
+    const n = this.notes;
+    const low = PROBE_Y - 0.34;
     const pts = [];
-    if (this.episode.is_pivot) {
-      const px = this.xOf(this.episode.pivot_tick);
-      pts.push(new THREE.Vector3(this.xOf(0), Y_PROBE - 0.32, 0));
-      pts.push(new THREE.Vector3(px, Y_PROBE - 0.32, 0));
-      pts.push(new THREE.Vector3(px, Y_PROBE, 0));
-      pts.push(new THREE.Vector3(this.xOf(this.maxTick), Y_PROBE, 0));
+    if (n.arrival != null) {
+      const ax = this.xOf(n.arrival);
+      pts.push(new THREE.Vector3(this.xOf(0), low, 0));
+      pts.push(new THREE.Vector3(ax, low, 0));
+      pts.push(new THREE.Vector3(ax, PROBE_Y, 0));
+      pts.push(new THREE.Vector3(this.xOf(this.maxTick), PROBE_Y, 0));
+      const cross = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.ringTex, transparent: true, depthTest: false, opacity: 0.9,
+      }));
+      cross.position.set(ax, PROBE_Y, 0);
+      cross.scale.setScalar(0.17);
+      this.group.add(cross);
+      const tag = textSprite('probe crossing · 0.4 ticks after event start (test 20/20)', {
+        color: '#a9d3bd', size: 20, scale: 1.55,
+      });
+      tag.position.set(Math.min(ax + 0.9, 0.5), PROBE_Y + 0.28, 0);
+      this.group.add(tag);
     } else {
-      pts.push(new THREE.Vector3(this.xOf(0), Y_PROBE - 0.32, 0));
-      pts.push(new THREE.Vector3(this.xOf(this.maxTick), Y_PROBE - 0.32, 0));
+      pts.push(new THREE.Vector3(this.xOf(0), low, 0));
+      pts.push(new THREE.Vector3(this.xOf(this.maxTick), low, 0));
     }
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
       new THREE.LineBasicMaterial({ color: 0x74b39a, transparent: true, opacity: 0.8 })
     );
     this.group.add(line);
-
-    if (this.episode.is_pivot && this.notes.firstPostSlot != null) {
-      const x0 = this.xOf(this.episode.pivot_tick);
-      const x1 = this.xOf(this.notes.firstPostSlot);
-      // Lead bracket: announce tick → first post-pivot emitted slot.
-      const y = Y_PROBE - 0.14;
-      const bracket = new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x0, y - 0.07, 0), new THREE.Vector3(x0, y, 0),
-          new THREE.Vector3(x0, y, 0), new THREE.Vector3(x1, y, 0),
-          new THREE.Vector3(x1, y, 0), new THREE.Vector3(x1, y - 0.07, 0),
-        ]),
-        new THREE.LineBasicMaterial({ color: 0x74b39a, transparent: true, opacity: 0.75 })
-      );
-      this.group.add(bracket);
-      const leadTag = textSprite(`lead ${this.notes.lead} ticks`, {
-        color: '#a9d3bd', size: 21, scale: 0.62,
-      });
-      leadTag.position.set((x0 + x1) / 2, y + 0.17, 0);
-      this.group.add(leadTag);
-      const cross = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.ringTex, transparent: true, depthTest: false, opacity: 0.9,
-      }));
-      cross.position.set(x0, Y_PROBE, 0);
-      cross.scale.setScalar(0.18);
-      this.group.add(cross);
-      const tag = textSprite('crossing at announce · latency 0 (26/26)', {
-        color: '#a9d3bd', size: 20, scale: 0.82,
-      });
-      tag.position.set(x0 + 1.55, Y_PROBE + 0.3, 0);
-      this.group.add(tag);
-    }
   }
 
   _buildCursor() {
     this.cursor = new THREE.Group();
     const bar = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 0.6, 0),
-        new THREE.Vector3(0, 3.12, 0),
+        new THREE.Vector3(0, 0.55, 0),
+        new THREE.Vector3(0, 3.7, 0),
       ]),
       new THREE.LineBasicMaterial({ color: 0xe6ecf5, transparent: true, opacity: 0.35 })
     );
@@ -409,21 +452,19 @@ export class SlmScene {
       map: this.dotTex, color: 0xffffff, transparent: true, depthTest: false, opacity: 0.9,
     }));
     head.scale.setScalar(0.12);
-    head.position.set(0, Y_STREAM, 0);
+    head.position.set(0, EVENT_Y, 0);
     this.cursor.add(bar, head);
     this.cursorHead = head;
-    this.cursorBar = bar;
     this.group.add(this.cursor);
   }
 
   setTick(index) {
     this.tick = clamp(index, 0, this.maxTick);
     if (!this.cursor) return this.tick;
-    const x = this.xOf(this.tick);
-    this.cursor.position.x = x;
+    this.cursor.position.x = this.xOf(this.tick);
     for (const b of this.beads) {
       const on = b.tick <= this.tick;
-      b.sprite.material.opacity = on ? 0.98 : 0.22;
+      b.sprite.material.opacity = on ? 0.98 : 0.16;
     }
     return this.tick;
   }
@@ -431,20 +472,27 @@ export class SlmScene {
   tickInfo() {
     if (!this.steps) return null;
     const step = this.steps[Math.min(this.tick, this.steps.length - 1)];
-    const poll = (this.notes.polls || []).find((r) => r.slot_tick === this.tick) || null;
-    const factWord = String(step.greedy_word || '').trim();
+    let event = null;
+    for (const e of this.notes.events) {
+      if (this.tick >= e.start_tick && this.tick <= e.end_tick) { event = e; break; }
+    }
+    const genText = this.steps
+      .filter((s) => s.channel === 'gen' && s.tick <= this.tick && !isIdle(s))
+      .map((s) => String(s.emitted_text || ''))
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
     return {
       tick: step.tick,
-      kind: step.kind,
-      choice: step.candidate_choice,
-      choiceName: factName(step.candidate_choice),
-      greedyWord: factWord,
-      currentFact: factName(step.current_fact),
-      originalFact: factName(step.original_fact),
-      pivotHappened: step.pivot_happened,
-      headState: ['idle', 'act', 'alert'][step.head_logits ? step.head_logits.indexOf(Math.max(...step.head_logits)) : 0] || '—',
-      poll,
-      isSlot: step.kind === 'token' && FACTS.includes(factWord),
+      channel: step.channel,
+      role: step.role,
+      input: String(step.input_text ?? ''),
+      emitted: String(step.emitted_text ?? ''),
+      idle: isIdle(step),
+      event,
+      genText,
+      inFalseAlarm: this.notes.falseAlarms.includes(this.tick),
+      score: this.notes.score,
     };
   }
 

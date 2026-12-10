@@ -1,196 +1,179 @@
 {
-  "url": "http://127.0.0.1:8899/flybrain/web/",
+  "url": "http://oracle:8765/flybrain/web/",
   "webgl": {
-    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
-    "vendor": "Google Inc. (Google)",
-    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)"
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"
   },
-  "busyFrame": {
-    "index": 37,
-    "spikes": 11284,
-    "step": 22735
-  },
+  "sceneButtons": 4,
   "initial": {
     "active": "flybrain",
-    "frame": 37,
+    "colorMode": "regions",
+    "saeLoaded": true,
+    "saeMatched": 5000,
+    "frame": 0,
     "playing": false,
     "selected": -1,
     "muted": [],
+    "mutedFeatures": [],
     "flyLoaded": true,
     "twinsLoaded": true,
-    "run": "run3",
+    "loopLoaded": true,
+    "slmLoaded": true,
+    "loopPrompt": 0,
+    "loopVisit": 16,
+    "loopDisco": false,
+    "loopSteer": false,
+    "loopHeal": false,
+    "loopLens": false,
+    "loopPhase4": true,
+    "slmKey": "fact_update:900000",
+    "slmSeed": 900000,
+    "slmCategory": "fact_update",
+    "slmTick": 0,
+    "run": "run5",
     "bridge": "link",
     "renderer": {
-      "frame": 44,
+      "frame": 39,
       "calls": 1,
       "triangles": 0,
       "points": 5000,
       "lines": 0
     }
   },
-  "flyLayout": {
-    "status": {
-      "top": 12,
-      "bottom": 106.875,
-      "left": 1298,
-      "right": 1486
-    },
-    "inspector": {
-      "top": 114,
-      "bottom": 229.109375,
-      "left": 1160,
-      "right": 1486
-    },
-    "arena": {
-      "top": 406.765625,
-      "bottom": 850,
-      "left": 1190,
-      "right": 1486
-    },
-    "dock": {
-      "top": 867.953125,
-      "bottom": 936,
-      "left": 272,
-      "right": 1132
-    },
-    "sensRows": 5
+  "keys": {
+    "twins": "twins",
+    "loop": "loop",
+    "slm": "slm",
+    "flybrain": "flybrain"
   },
-  "afterPlay": {
-    "active": "flybrain",
-    "frame": 5,
-    "playing": false,
-    "selected": -1,
-    "muted": [],
-    "flyLoaded": true,
-    "twinsLoaded": true,
+  "flybrain": {
+    "frame": "frame 01/38 \u00b7 step 250 \u00b7 0.9s sim \u00b7 10,717 spikes \u00b7 7.7% active",
+    "regions": 9,
+    "points": true
+  },
+  "twinsRun5": {
+    "run": "run5",
+    "title": "Real metrics \u2014 Run 3 vs Run 5",
+    "table": "\n        metricRun 3Run 5\n        Twin A modelQwen3-4BQwen3.5-2BTwin B modelgemma-3-4b-itgemma-4-E4B-itTwin B layers3442Bridge params4,796,4204,402,180Routed layers21, 2715, 19Train \u0394margin (last 50)15.65616.333Suite 4 \u0394margin link2.53416.904Donor \u0394 (link\u2212donor)2.53416.904Probe mean / last83.3% / 83.3%83.3% / 100.0%Decodable ratio75.0%75.0%Recovery link (post)87.5%100.0%Donor-swap \u0394margin23.64513.338\n      ",
+    "stage2a": "\n          Alignment TV \u00b7 bridge / English0.890 / 0.040Argmax flip \u00b7 bridge / English0.969 / 0.000Steerability ratio (TV)22.0\u00d7Held-out text KL (base\u2016adapted)0.0095Top-1 agreement (held-out)0.960Secret first-token \u00b7 bridge / text / cut93.8% / 100.0% / 0.0%Coercion greedy \u00b7 bridge / text84.4% / 0.0%Arithmetic greedy \u00b7 bridge / text6.3% / 96.9%Chain2 contained \u00b7 bridge / text0.0% / 34.4%Latency / 4-tok answer \u00b7 bridge / text1361 / 717 msLatent transfer / answer11,616 B bf16\n        ",
+    "stage2aShown": true,
+    "bridge": "Real link_on (Run 5) \u00b7 Suite 4 \u0394margin 16.904 \u00b7 probe 83.3% mean / 100.0% last \u00b7 recovery 100.0% \u00b7 Stage 2A alignment TV 0.890 vs English 0.040."
+  },
+  "twinsRun3": {
     "run": "run3",
-    "bridge": "link",
-    "renderer": {
-      "frame": 94,
-      "calls": 1,
-      "triangles": 0,
-      "points": 5000,
-      "lines": 0
-    }
+    "title": "Real metrics \u2014 Run 2 vs Run 3",
+    "stage2aShown": false
   },
-  "pick": {
-    "target": {
-      "index": 19,
-      "value": 1,
-      "p": {
-        "x": 980.0409940392894,
-        "y": 563.1271953435064
-      }
-    },
-    "selected": 4395,
-    "inspector": {
-      "root": "720575940630755900",
-      "region": "optic",
-      "intensity": "0.2586"
-    }
+  "loop": {
+    "visit": 16,
+    "logit": "0.050",
+    "patch": "0.354",
+    "decode": "\n        lensL1 \u2192 L2\u0394 95% CI\n        logit lens0.095 \u2192 0.228+0.133 [0.104, 0.161]tuned lenstest-40+0.053 [0.011, 0.105]Patchscope0.151 \u2192 0.170+0.020 [0.001, 0.038]LatentLens0.000 \u2192 0.000coverage 0%\n      ",
+    "heldout": "\n        proberesultpaired \u0394\n        stock Loop 277.0%referencestock Loop 31.0%collapseLayer-19 \u03b20.3568.7%+0.007 [-0.060, 0.075] NULLrandom entry0.0%controlDiscoLoop \u03b11.068.0%+0.680 [0.590, 0.770]in-sample \u03b20.35 (p2\u20133)70 \u2192 79%selection artefact\n      ",
+    "caveat": "Held-out n=100, single model, greedy only. Layer-19 \u03b20.35 is a NULL: paired +0.007 [-0.060, 0.075] on math/logic (n=67) \u2014 the Phase 2\u20133 70\u219279% gain was in-sample selection. DiscoLoop replicates (1% \u2192 68%, CI +0.590..+0.770) but anchors Loop 3 to the Loop-2 answer and still trails stock Loop 2 (68% vs 77%). Patchscope: one carrier, one patch site; free-form verbalization 0.5%; LatentLens answer coverage 0% (untested for answers). LoopMax D3 was NOT run \u2014 no acceptance or speedup numbers exist.",
+    "nodes": 66,
+    "prompts": 24,
+    "phase4": true
   },
-  "muted": {
-    "regions": [
-      "optic"
-    ],
-    "line": "muted 2,734 / 5,000 \u00b7 116 spiking at this frame"
+  "loopLens": {
+    "on": true,
+    "visible": true
   },
-  "twinsLink": {
-    "active": "twins",
-    "frame": 5,
-    "playing": false,
-    "selected": 4395,
-    "muted": [
-      "optic"
-    ],
-    "flyLoaded": true,
-    "twinsLoaded": true,
-    "run": "run3",
-    "bridge": "link",
-    "renderer": {
-      "frame": 163,
-      "calls": 156,
-      "triangles": 3888,
-      "points": 0,
-      "lines": 296
-    }
+  "loopSteer": {
+    "on": true,
+    "visible": true,
+    "pressed": "true"
   },
-  "twinsLayout": {
-    "status": {
-      "top": 12,
-      "bottom": 106.875,
-      "left": 1298,
-      "right": 1486
-    },
-    "panel": {
-      "top": 114,
-      "bottom": 850,
-      "left": 1160,
-      "right": 1486
-    },
-    "dock": {
-      "top": 867.734375,
-      "bottom": 936,
-      "left": 272,
-      "right": 1132
-    }
+  "loopDisco": {
+    "on": true,
+    "visible": true,
+    "radiusMix": 0.996
   },
-  "twinsCut": {
-    "title": "CUT LINK",
-    "line": "Real cut_link \u00b7 Suite 4 \u0394margin -9.633 / -0.313 (Run 2 / Run 3) \u00b7 post-training recovery 0.0% / 6.3%. Arcs faded and crossed; no latent exchange."
+  "loopHeal": {
+    "on": true,
+    "visible": true
   },
-  "twinsDonor": {
-    "title": "DONOR-SWAP",
-    "line": "Real donor_swap \u00b7 donor \u0394margin 1.703 / 23.645 \u00b7 mean true logit donor 31.471 / 2.287 \u00b7 causal effect link\u2212donor 2.779 / 2.534. Arc lanes swapped and highlighted."
+  "slm": {
+    "key": "fact_update:900000",
+    "category": "fact_update",
+    "episodes": 26,
+    "fact": "35/40",
+    "barge": "48/48",
+    "monitor": "40/40",
+    "distract": "38/40",
+    "latency": "fact 26.9 \u00b7 barge 13.1 \u00b7 monitor 34.8 ticks",
+    "lead": "31.5 ticks mean (median 27.0, max 81)",
+    "cross": "100% of episodes \u00b7 0.4 ticks after event start",
+    "alarms": "0 in 40 monitor episodes \u00b7 alerts 0.0 ticks after anomaly end",
+    "long": "1,239 ticks \u00b7 ms/tick \u00d70.998 \u00b7 VRAM \u00d71.001 (pivot pass)",
+    "caveat": "Single seed; identical-spec attempt 1 landed in a memorization regime at 0/40 \u2014 treat these as one draw. Cat-5 silence: 0 false alarms in the trained \u226450-tick range, but 2,100 non-idle emissions across the two 1,050-tick idle stretches (silence does not extrapolate). Polling wall-clock is lower (5.20 s vs 7.68 s per fact episode) only because each poll is one parallel full-sequence re-forward: it processes 362 vs 109 positions (3.3\u00d7), monitor 878 vs 121 (7.3\u00d7). Rubric is lexical (no LLM judge); recipe pivots are the weak domain (3/7), and probe leads are schedule-relative.",
+    "beads": 90
   },
-  "run2": {
-    "state": {
-      "active": "twins",
-      "frame": 5,
-      "playing": false,
-      "selected": 4395,
-      "muted": [
-        "optic"
-      ],
-      "flyLoaded": true,
-      "twinsLoaded": true,
-      "run": "run2",
-      "bridge": "link",
-      "renderer": {
-        "frame": 276,
-        "calls": 152,
-        "triangles": 3864,
-        "points": 0,
-        "lines": 288
-      }
-    },
-    "meta": "Run 2 \u00b7 Phi-4"
+  "slmTick": {
+    "tick": 63,
+    "channel": "GEN (emission)",
+    "emit": "\":\"",
+    "gen": "today in Tucson, wear a coat while you c",
+    "dock": "tick 063/89 @10Hz \u00b7 gen gen_b \u00b7 emit \":\""
   },
-  "backToFly": {
-    "active": "flybrain",
-    "frame": 5,
-    "playing": false,
-    "selected": 4395,
-    "muted": [
-      "optic"
-    ],
-    "flyLoaded": true,
-    "twinsLoaded": true,
-    "run": "run2",
-    "bridge": "link",
-    "renderer": {
-      "frame": 309,
-      "calls": 2,
-      "triangles": 2,
-      "points": 5000,
-      "lines": 0
-    }
+  "slmBarge": {
+    "key": "barge_in:900000",
+    "category": "barge_in",
+    "ticks": 100
   },
-  "missingJson": {
-    "message": "Flybrain frames failed to load.\n../reports/sample-frames.json \u2192 Failed to fetch\nreports/sample-frames.json \u2192 Failed to fetch\ndata/sample-frames.json \u2192 Failed to fetch\n\nServe with the repo root as document root; see web/README.md."
+  "slmMonitor": {
+    "key": "silent_monitor:900000",
+    "ticks": 161,
+    "firstPost": 129,
+    "lead": 35,
+    "alarmsHere": 0
+  },
+  "slmLong": {
+    "key": "long_horizon:900000",
+    "ticks": 1239,
+    "scrubMax": 1238,
+    "lead": 31,
+    "falseAlarms": 1050,
+    "long": "1,239 ticks \u00b7 ms/tick \u00d70.998 \u00b7 VRAM \u00d71.001 (pivot pass)",
+    "caveat": "Single seed; identical-spec attempt 1 landed in a memorization regime at 0/40 \u2014 treat these as one draw. Cat-5 silence: 0 false alarms in the trained \u226450-tick range, but 2,100 non-idle emissions across the two 1,050-tick idle stretches (silence does not extrapolate). Polling wall-clock is lower (5.20 s vs 7.68 s per fact episode) only because each poll is one parallel full-sequence re-forward: it processes 362 vs 109 positions (3.3\u00d7), monitor 878 vs 121 (7.3\u00d7). Rubric is lexical (no LLM judge); recipe pivots are the weak domain (3/7), and probe leads are schedule-relative."
   },
   "consoleErrors": [],
   "pageErrors": [],
-  "requestFailures": [],
-  "console": []
+  "failedRequests": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "failedRequestCount": 0,
+  "checks": {
+    "keys_1_4": true,
+    "four_scenes": true,
+    "flybrain_unchanged": true,
+    "twins_run5_default": true,
+    "twins_stage2a_shown": true,
+    "twins_stage2a_numbers": true,
+    "twins_run5_table": true,
+    "twins_cut_donor": true,
+    "twins_run3_switch": true,
+    "loop_phase4_loaded": true,
+    "loop_66_nodes": true,
+    "loop_24_prompts": true,
+    "loop_visit17_decode": true,
+    "loop_lens_deltas": true,
+    "loop_disco_numbers": true,
+    "loop_steer_null": true,
+    "loop_caveats": true,
+    "loop_heal_visible": true,
+    "slm_episodes": true,
+    "slm_cards": true,
+    "slm_latency": true,
+    "slm_lead": true,
+    "slm_crossing": true,
+    "slm_zero_alarms": true,
+    "slm_gen_tick": true,
+    "slm_barge_switch": true,
+    "slm_monitor_episode": true,
+    "slm_long_horizon": true,
+    "slm_polling_caveat": true,
+    "slm_bistability_caveat": true,
+    "zero_errors": true
+  },
+  "allPass": true
 }

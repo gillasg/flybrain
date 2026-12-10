@@ -25,9 +25,9 @@
   </div>
   <nav class="scenes" id="scenes" aria-label="Scenes">
     <button type="button" data-scene="flybrain" class="on" aria-pressed="true">Flybrain <span>(139k Connectome)</span></button>
-    <button type="button" data-scene="twins" aria-pressed="false">Neural Twins <span>(Wiretap)</span></button>
-    <button type="button" data-scene="loop" aria-pressed="false">LoopScope <span>(Looped 3B)</span></button>
-    <button type="button" data-scene="slm" aria-pressed="false">Continuous-SLM <span>(10 Hz)</span></button>
+    <button type="button" data-scene="twins" aria-pressed="false">Neural Twins <span>(Run 5)</span></button>
+    <button type="button" data-scene="loop" aria-pressed="false">LoopScope <span>(Phase 4)</span></button>
+    <button type="button" data-scene="slm" aria-pressed="false">Continuous-SLM <span>(Open Duplex)</span></button>
   </nav>
 </header>
 
@@ -142,12 +142,20 @@
     </div>
     <div class="section-label">Routed layers <span class="mono" id="routed-note">[21, 27]</span></div>
     <div id="arc-legend" class="arc-legend"></div>
-    <div class="section-label">Real metrics — Run 2 vs Run 3</div>
+    <div class="section-label" id="twins-table-title">Real metrics — Run 3 vs Run 5</div>
     <div class="table-wrap">
       <table class="metrics-table" id="metrics-table">
-        <thead><tr><th>metric</th><th>Run 2</th><th>Run 3</th></tr></thead>
+        <thead><tr><th>metric</th><th>Run 3</th><th>Run 5</th></tr></thead>
         <tbody></tbody>
       </table>
+    </div>
+    <div id="twins-stage2a-wrap" hidden>
+      <div class="section-label">Run 5 Stage 2A · neuralese vs English (n=32)</div>
+      <div class="table-wrap">
+        <table class="metrics-table stage2a" id="twins-stage2a">
+          <tbody></tbody>
+        </table>
+      </div>
     </div>
     <p class="hint" id="twins-note">—</p>
   </div>
@@ -160,11 +168,12 @@
     <span class="head-meta" id="loop-meta">—</span>
   </header>
   <div class="panel-body">
-    <p class="hint">44 visits (22 layers × 2 loops). Loop 3 is the collapse extension. Radius + colour = real mean residual norm; node brightness = this prompt's logit-lens correct probability. Ghost paths are real per-visit distances, display-scaled.</p>
+    <p class="hint">44 visits (22 layers × 2 loops). Loop 3 is the collapse extension. Radius + colour = real mean residual norm; node brightness = this prompt's logit-lens correct probability. Phase-4 decode spokes: amber = logit-lens top-1, teal = Patchscope top-1 per visit. Ghost paths are real per-visit distances, display-scaled.</p>
     <div class="toggle-stack" id="loop-toggles">
+      <button type="button" class="pill wide toggle" id="loop-lens" aria-pressed="false">Phase-4 decode <span class="tstate">off</span></button>
       <button type="button" class="pill wide toggle" id="loop-disco" aria-pressed="false">DiscoLoop cure <span class="tstate">off</span></button>
-      <button type="button" class="pill wide toggle" id="loop-steer" aria-pressed="false">Layer-19 steering <span class="tstate">off</span></button>
-      <button type="button" class="pill wide toggle" id="loop-heal" aria-pressed="false">Self-healing view <span class="tstate">off</span></button>
+      <button type="button" class="pill wide toggle" id="loop-steer" aria-pressed="false">Layer-19 steering · NULL <span class="tstate">off</span></button>
+      <button type="button" class="pill wide toggle" id="loop-heal" aria-pressed="false">Self-healing (p2–3) <span class="tstate">off</span></button>
     </div>
     <div class="section-label">24 real prompts <span class="mono" id="loop-prompt-count">—</span></div>
     <div id="loop-prompt-list" class="region-list prompt-list"></div>
@@ -185,17 +194,27 @@
       <dt>Final lens</dt><dd id="loop-final">—</dd>
       <dt>Visit</dt><dd id="loop-visit-line">—</dd>
       <dt>Residual ‖h‖</dt><dd id="loop-norm">—</dd>
+      <dt>Logit lens (P4 48)</dt><dd id="loop-lens-logit">—</dd>
+      <dt>Patchscope (P4 48)</dt><dd id="loop-lens-patch">—</dd>
     </dl>
+    <p class="hint">Boundary/final are this prompt's logit lens; the two P4 rows are the 48-prompt decode mean at this visit.</p>
     <div class="section-label">Logit-lens top-5 <span class="mono" id="loop-visit-meta">—</span></div>
     <div id="loop-top5" class="top5"></div>
-    <div class="section-label">Interventions (real, hard-24)</div>
+    <div class="section-label">Decode, mean over 22 layers <span class="mono">48 prompts</span></div>
     <div class="table-wrap">
-      <table class="metrics-table" id="loop-metrics">
-        <thead><tr><th>probe</th><th>stock</th><th>intervention</th></tr></thead>
+      <table class="metrics-table" id="loop-decode">
+        <thead><tr><th>lens</th><th>L1 → L2</th><th>Δ 95% CI</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
-    <div class="section-label">Top differential neurons</div>
+    <div class="section-label">Held-out n=100 · contains <span class="mono">Phase 4</span></div>
+    <div class="table-wrap">
+      <table class="metrics-table" id="loop-heldout">
+        <thead><tr><th>probe</th><th>result</th><th>paired Δ</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="section-label">Top differential neurons <span class="mono">p2–3</span></div>
     <div class="table-wrap">
       <table class="metrics-table" id="loop-neurons">
         <thead><tr><th>neuron</th><th>flip z</th><th>L1 → L2</th></tr></thead>
@@ -213,9 +232,9 @@
     <span class="head-meta" id="slm-episode-meta">—</span>
   </header>
   <div class="panel-body">
-    <p class="hint">32 real replay episodes (17 pivot / 15 control), 10 Hz world stream. Pick one to rebuild both lanes from its recorded ticks.</p>
+    <p class="hint">26 real Phase-4 replay episodes (held-out test seeds 900000+), 10 Hz event/gen stream. Pick one to rebuild the tick lanes from its recorded positions.</p>
     <div id="slm-episode-list" class="region-list episode-list"></div>
-    <div class="section-label">Fact colours</div>
+    <div class="section-label">Role colours</div>
     <div id="slm-fact-legend" class="arc-legend"></div>
   </div>
 </section>
@@ -223,46 +242,64 @@
 <!-- Continuous-SLM: readouts -->
 <section class="panel hud right-panel slm-only" id="slm-readout">
   <header class="panel-head">
-    <button type="button" class="panel-toggle" aria-expanded="true">Duplex readout <span class="caret">▾</span></button>
+    <button type="button" class="panel-toggle" aria-expanded="true">Open-ended duplex <span class="caret">▾</span></button>
     <span class="head-meta" id="slm-meta">—</span>
   </header>
   <div class="panel-body">
-    <div class="lane-cards">
+    <div class="lane-cards score-cards">
       <div class="lane-card">
-        <div class="lc-kicker">STREAMING</div>
-        <div class="lc-big mono" id="slm-stream-acc">—</div>
-        <div class="lc-sub mono" id="slm-stream-sub">—</div>
+        <div class="lc-kicker">FACT UPDATE</div>
+        <div class="lc-big mono" id="slm-cat-fact">—</div>
+        <div class="lc-sub mono" id="slm-cat-fact-sub">—</div>
       </div>
       <div class="lane-card">
-        <div class="lc-kicker">POLLING</div>
-        <div class="lc-big mono" id="slm-poll-acc">—</div>
-        <div class="lc-sub mono" id="slm-poll-sub">—</div>
+        <div class="lc-kicker">BARGE-IN</div>
+        <div class="lc-big mono" id="slm-cat-barge">—</div>
+        <div class="lc-sub mono" id="slm-cat-barge-sub">—</div>
+      </div>
+      <div class="lane-card">
+        <div class="lc-kicker">SILENT MONITOR</div>
+        <div class="lc-big mono" id="slm-cat-monitor">—</div>
+        <div class="lc-sub mono" id="slm-cat-monitor-sub">—</div>
+      </div>
+      <div class="lane-card">
+        <div class="lc-kicker">DISTRACTOR</div>
+        <div class="lc-big mono" id="slm-cat-distract">—</div>
+        <div class="lc-sub mono" id="slm-cat-distract-sub">—</div>
       </div>
     </div>
     <dl class="facts">
-      <dt>Internal pivot latency</dt><dd id="slm-latency-int">—</dd>
-      <dt>Emitted pivot latency</dt><dd id="slm-latency-emit">—</dd>
-      <dt>Poll first-knows</dt><dd id="slm-poll-latency">—</dd>
+      <dt>Post-event latency</dt><dd id="slm-latency">—</dd>
+      <dt>Probe lead</dt><dd id="slm-probe-lead">—</dd>
+      <dt>Probe crossing</dt><dd id="slm-probe-cross">—</dd>
+      <dt>False alarms</dt><dd id="slm-false-alarm">—</dd>
+      <dt>Long horizon</dt><dd id="slm-long">—</dd>
     </dl>
-    <div class="section-label">Brain monitor · linear probes</div>
+    <div class="section-label">Brain monitor · linear probes (test)</div>
     <div class="gauge-row">
-      <span class="gl">current_fact</span>
-      <div class="gauge"><i id="slm-gauge-current"></i></div>
-      <span class="gv mono" id="slm-probe-current">—</span>
+      <span class="gl">interruption</span>
+      <div class="gauge"><i id="slm-gauge-interrupt"></i></div>
+      <span class="gv mono" id="slm-probe-interrupt">—</span>
     </div>
     <div class="gauge-row">
-      <span class="gl">pivot_happened</span>
-      <div class="gauge"><i id="slm-gauge-pivot"></i></div>
-      <span class="gv mono" id="slm-probe-pivot">—</span>
+      <span class="gl">distract_vs_rel</span>
+      <div class="gauge"><i id="slm-gauge-distract"></i></div>
+      <span class="gv mono" id="slm-probe-distract">—</span>
     </div>
-    <p class="hint" id="slm-probe-note">—</p>
+    <div class="gauge-row">
+      <span class="gl">goal_shift</span>
+      <div class="gauge"><i id="slm-gauge-goal"></i></div>
+      <span class="gv mono" id="slm-probe-goal">—</span>
+    </div>
     <div class="section-label">Live tick <span class="mono" id="slm-tick-meta">—</span></div>
     <dl class="facts">
-      <dt>Streaming fact</dt><dd id="slm-live-choice">—</dd>
-      <dt>Poll knows</dt><dd id="slm-live-poll">—</dd>
-      <dt>Greedy word</dt><dd id="slm-live-word">—</dd>
-      <dt>Head</dt><dd id="slm-live-head">—</dd>
+      <dt>Channel</dt><dd id="slm-live-channel">—</dd>
+      <dt>Role</dt><dd id="slm-live-role">—</dd>
+      <dt>Input token</dt><dd id="slm-live-input">—</dd>
+      <dt>Emitted token</dt><dd id="slm-live-emit">—</dd>
+      <dt>Rubric</dt><dd id="slm-live-score">—</dd>
     </dl>
+    <p class="prompt-line" id="slm-live-gen">—</p>
     <p class="hint caveat" id="slm-caveat">—</p>
   </div>
 </section>
@@ -277,7 +314,8 @@
   <div class="dock-row" id="twins-dock" hidden>
     <div class="seg" id="run-toggle" role="group" aria-label="Run">
       <button type="button" data-run="run2" aria-pressed="false">Run 2</button>
-      <button type="button" data-run="run3" class="on" aria-pressed="true">Run 3</button>
+      <button type="button" data-run="run3" aria-pressed="false">Run 3</button>
+      <button type="button" data-run="run5" class="on" aria-pressed="true">Run 5</button>
     </div>
     <button type="button" id="cut-link" class="pill">Cut Link</button>
     <button type="button" id="donor-swap" class="pill">Donor-Swap</button>
@@ -311,6 +349,7 @@
 </div>
 
 <p class="keys-hint">1–4 scenes · Space play · R reset · drag orbit · scroll zoom</p>
+<div class="scene-legend hud" id="scene-legend" aria-label="Scene legend"></div>
 
 <script type="module" src="js/app.js"></script>
 </body>

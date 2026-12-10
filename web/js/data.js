@@ -24,18 +24,25 @@ const LOOP_PATHS = {
     '../reports/loopscope/phase23-metrics.json',
     'data/phase23-metrics.json',
   ],
+  phase4: [
+    '../../loopscope/reports/phase4-metrics.json',
+    '../reports/loopscope/phase4-metrics.json',
+    'data/phase4-metrics.json',
+  ],
 };
 
+// Phase 4 is the current Continuous-SLM scene: true open-ended full-duplex
+// English replay (event/gen channel per tick) plus the held-out test metrics.
 const SLM_PATHS = {
   replay: [
-    '../../continuous-slm/reports/replay-phase2.json',
-    '../reports/continuous-slm/replay-phase2.json',
-    'data/replay-phase2.json',
+    '../../continuous-slm/reports/replay-phase4-openended.json',
+    '../reports/continuous-slm/replay-phase4-openended.json',
+    'data/replay-phase4-openended.json',
   ],
   metrics: [
-    '../../continuous-slm/reports/metrics-phase2.json',
-    '../reports/continuous-slm/metrics-phase2.json',
-    'data/metrics-phase2.json',
+    '../../continuous-slm/reports/metrics-phase4-openended.json',
+    '../reports/continuous-slm/metrics-phase4-openended.json',
+    'data/metrics-phase4-openended.json',
   ],
 };
 
@@ -51,6 +58,12 @@ const TWIN_PATHS = {
     '../reports/twins/l4-run3.json',
     '../reports/l4-run3/metrics.json',
     'data/l4-run3.json',
+  ],
+  run5: [
+    '../../neural-twins/reports/l4-run5/metrics.json',
+    '../reports/twins/l4-run5.json',
+    '../reports/l4-run5/metrics.json',
+    'data/l4-run5.json',
   ],
 };
 
@@ -179,11 +192,13 @@ export async function loadSae(viewerRootIds) {
   };
 }
 
-// LoopScope Phases 2-3 (24 prompts × 44 visits + full metrics) and the
-// Continuous-SLM phase-2 replay/metrics. Both are validated shape-first so a
-// wrong file never renders as silent nonsense. The scene degrades to a
-// readable panel message when the artifacts are missing.
+// LoopScope Phases 2-3 frames/metrics drive the helix geometry; the Phase-4
+// held-out decode/validation metrics are loaded alongside and are optional so
+// the scene still renders if only the older artifacts are present.
 export async function loadLoopscope() {
+  const phase4Promise = fetchFirst(LOOP_PATHS.phase4)
+    .then((src) => ({ url: src.url, data: JSON.parse(src.text) }))
+    .catch(() => null);
   const [frameSrc, metricSrc] = await Promise.all([
     fetchFirst(LOOP_PATHS.frames),
     fetchFirst(LOOP_PATHS.metrics),
@@ -198,13 +213,26 @@ export async function loadLoopscope() {
     || !metrics?.neuron_discovery || !metrics?.self_healing) {
     throw new Error(`${metricSrc.url} is not a LoopScope phases-2/3 metrics artifact`);
   }
+  const phase4Src = await phase4Promise;
+  const phase4 = phase4Src?.data;
+  const phase4Ok = Boolean(phase4?.d1_decode?.per_visit?.length === 44
+    && phase4?.d2_heldout?.steering && phase4?.d2_heldout?.loop3);
   return {
     frames,
     metrics,
-    urls: { frames: frameSrc.url, metrics: metricSrc.url },
+    phase4: phase4Ok ? phase4 : null,
+    urls: {
+      frames: frameSrc.url,
+      metrics: metricSrc.url,
+      phase4: phase4Ok ? phase4Src.url : null,
+    },
   };
 }
 
+// Continuous-SLM Phase 4: 26 real replay episodes (event/gen channel per
+// tick) and the held-out test metrics with the turn-based and polling
+// baselines. Shape-validated so a stale phase-2 file cannot render as
+// silent nonsense.
 export async function loadSlm() {
   const [replaySrc, metricSrc] = await Promise.all([
     fetchFirst(SLM_PATHS.replay),
@@ -212,12 +240,15 @@ export async function loadSlm() {
   ]);
   const replay = JSON.parse(replaySrc.text);
   const metrics = JSON.parse(metricSrc.text);
-  if (!replay || !Array.isArray(replay.pivot_episodes) || !replay.pivot_episodes.length) {
-    throw new Error(`${replaySrc.url} is not a Continuous-SLM phase-2 replay artifact`);
+  if (!replay || !Array.isArray(replay.episodes) || !replay.episodes.length
+    || !Array.isArray(replay.episodes[0]?.steps)
+    || !replay.episodes[0].steps.every((s) => s && typeof s.channel === 'string')) {
+    throw new Error(`${replaySrc.url} is not a Continuous-SLM phase-4 replay artifact`);
   }
-  if (!metrics?.pivot_benchmark || !metrics?.pivot_supervised_polling
-    || !metrics?.brain_monitor?.linear_probes) {
-    throw new Error(`${metricSrc.url} is not a Continuous-SLM phase-2 metrics artifact`);
+  if (String(metrics?.phase) !== '4' || !metrics?.results_by_mode?.streaming
+    || !metrics?.results_by_mode?.polling
+    || !metrics?.brain_monitor_probes?.test) {
+    throw new Error(`${metricSrc.url} is not a Continuous-SLM phase-4 metrics artifact`);
   }
   return {
     replay,

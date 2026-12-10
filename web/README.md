@@ -6,23 +6,35 @@ Shared, build-free 3D viewer for four real datasets:
   FAFB v783 run in `reports/sample-frames.json`: 38 timeline frames with
   real `root_id`, soma xyz, cell type and per-frame LIF intensity, plus
   the closed-loop arena state.
-- **Neural Twins (Wiretap)** — the Qwen3-4B ↔ Phi-4-mini (Run 2) and
-  Qwen3-4B ↔ Gemma-3-4B + LoRA (Run 3) latent-bridge runs from
-  `neural-twins/reports/l4-run{2,3}/metrics.json`: layer counts, routed
-  layers `[21, 27]`, gates, Δmargin, probe and recovery numbers.
-- **LoopScope (Looped 3B)** — Nanbeige4.3-3B (22 layers × 2 loops = 44
-  visits) from `loopscope/reports/loopscope-frames-p23.json` +
-  `phase23-metrics.json`: the visit helix with real mean residual norms,
-  each prompt's logit-lens readability, the Loop-3 collapse extension,
-  Layer-19 steering, DiscoLoop and the self-healing trajectories.
-- **Continuous-SLM (10 Hz)** — the full-duplex pivot benchmark from
-  `continuous-slm/reports/replay-phase2.json` + `metrics-phase2.json`:
-  10 Hz tick lanes for streaming vs supervised polling, real pivot
-  announce/flip timings, and the `pivot_happened` probe crossing.
+- **Neural Twins (Run 5)** — the latest locked pair `Qwen/Qwen3.5-2B` ×
+  `google/gemma-4-E4B-it` from
+  `neural-twins/reports/l4-run5/metrics.json` (Run 2 and Run 3 remain
+  selectable). Shows routed layers `[15, 19]`, real gates, Δmargin,
+  probe and recovery numbers, plus the Stage 2A neuralese-vs-English
+  table: alignment TV 0.890 vs 0.040, argmax flip 0.969 vs 0.000,
+  22× steerability, held-out text KL 0.0095, donor transfer +16.90.
+- **LoopScope (Phase 4)** — Nanbeige4.3-3B (22 layers × 2 loops = 44
+  visits). The helix geometry is driven by
+  `loopscope/reports/loopscope-frames-p23.json` +
+  `phase23-metrics.json`; the Phase-4 held-out results
+  (`phase4-metrics.json`) supply the logit-lens vs Patchscope decode
+  (visit-17 0.05 → 0.35; Loop-2 minus Loop-1 +0.133 vs +0.020), the
+  DiscoLoop cure (0.01 → 0.68, CI +0.59..+0.77), and the layer-19
+  steering **null** (+0.007, CI −0.060..+0.075), drawn as a dashed
+  zero-effect marker rather than a gain.
+- **Continuous-SLM (Open Duplex)** — the Phase-4 open-ended full-duplex
+  replay (`replay-phase4-openended.json`) + held-out metrics
+  (`metrics-phase4-openended.json`): per-tick EVENT/GEN lanes for 26
+  real episodes, category scores (fact update 35/40, barge-in 48/48,
+  silent monitor 40/40 with 0 false alarms, distractor 38/40, long
+  horizon 2/2), post-event latency, the 31.5-tick interruption-probe
+  lead, and the 1,050-tick silence-failure band on the long episodes.
 
 Everything displayed is read from those files at runtime. There are no
 fabricated or placeholder metrics; schematic geometry (helix layout,
-disco rescue radius, probe step) is labelled in the HUD.
+disco rescue radius, probe step) is labelled in the HUD. Each scene
+carries a compact legend strip above the dock; the source line names
+the exact JSON files.
 
 ## Run it (no build step)
 
@@ -41,7 +53,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 `../reports/sample-frames.json` resolves inside flybrain, and
-`../../neural-twins/reports/l4-run{2,3}/metrics.json` resolves to the
+`../../neural-twins/reports/l4-run{2,3,5}/metrics.json` resolves to the
 sibling repo.
 
 **Flybrain-only serve** (Twins needs local copies of its metrics):
@@ -52,13 +64,14 @@ python3 -m http.server 8765 --bind 127.0.0.1
 # open http://127.0.0.1:8765/web/
 ```
 
-For the Twins scene in that layout, copy the two real artifacts where
-the loader also looks:
+For the Twins scene in that layout, copy the real artifacts where the
+loader also looks:
 
 ```bash
 mkdir -p reports/twins
 cp ../neural-twins/reports/l4-run2/metrics.json reports/twins/l4-run2.json
 cp ../neural-twins/reports/l4-run3/metrics.json reports/twins/l4-run3.json
+cp ../neural-twins/reports/l4-run5/metrics.json reports/twins/l4-run5.json
 ```
 
 The loader tries the sibling-repo path first, then `reports/twins/`, then
@@ -72,14 +85,20 @@ Flybrain-only serve, copy their real artifacts into the repo:
 mkdir -p reports/loopscope reports/continuous-slm
 cp ../loopscope/reports/loopscope-frames-p23.json reports/loopscope/
 cp ../loopscope/reports/phase23-metrics.json reports/loopscope/
-cp ../continuous-slm/reports/replay-phase2.json reports/continuous-slm/
-cp ../continuous-slm/reports/metrics-phase2.json reports/continuous-slm/
+cp ../loopscope/reports/phase4-metrics.json reports/loopscope/
+cp ../continuous-slm/reports/replay-phase4-openended.json reports/continuous-slm/
+cp ../continuous-slm/reports/metrics-phase4-openended.json reports/continuous-slm/
 ```
+
+The LoopScope Phase-4 metrics are optional: the helix still renders from
+the Phase-2–3 artifacts, with the decode/NULL rows showing "not loaded".
 
 ## Controls
 
-- Scene switcher: **Flybrain (139k Connectome)** / **Neural Twins (Wiretap)**
-  / **LoopScope (Looped 3B)** / **Continuous-SLM (10 Hz)**.
+- Scene switcher: **Flybrain (139k Connectome)** / **Neural Twins (Run 5)**
+  / **LoopScope (Phase 4)** / **Continuous-SLM (Open Duplex)**. A compact
+  legend strip above the dock states each scene's encoding and the
+  headline real numbers.
 - Camera: Reset / Top / Side / Front; drag to orbit, wheel to zoom.
   Damping is on. `R` resets, `1` / `2` / `3` / `4` switch scenes.
 - Flybrain: play/pause (`Space`) and the frame scrubber drive the point
@@ -102,23 +121,26 @@ cp ../continuous-slm/reports/metrics-phase2.json reports/continuous-slm/
   region in both modes whenever the neuron has an assignment. If the SAE
   artifact is missing or does not join, the toggle is disabled and the
   anatomical mode is unaffected.
-- Neural Twins: switch **Run 2 / Run 3**; **Cut Link** fades/crosses the
-  bridge arcs and reports the real `cut_link` suite numbers; **Donor-Swap**
-  swaps the arc lanes and reports the real donor metrics; **Restore Link**
-  returns to `link_on`.
-- LoopScope: click a prompt in the left panel to re-light the 44-visit
-  helix with that prompt's real logit-lens correct probability; scrub or
-  play the visit timeline. **DiscoLoop cure** reveals the Loop-3 extension
-  and pulls it into the rescued band (real readout 0.29 → 0.42–0.46 on the
-  hard-24); **Layer-19 steering** shows the real β0.35 Loop-1 probe
-  (0.00 → 0.45 on hard math/logic); **Self-healing view** draws the real
-  per-visit trajectories for random γ1.0 (72% healed) and structured γ1.0
-  (0% healed).
-- Continuous-SLM: pick any of the 32 replay episodes (17 pivot / 15
-  control); scrub or play the 10 Hz tick lane. Streaming beads are the
-  real per-tick fact distribution; polling diamonds are the real slot
-  records (stale known fact marked ✗); the probe track marks the reported
-  `pivot_happened` crossing at the announce tick.
+- Neural Twins: switch **Run 2 / Run 3 / Run 5** (Run 5 is the default).
+  **Cut Link** fades/crosses the bridge arcs and reports the selected
+  run's real `cut_link` numbers; **Donor-Swap** swaps the arc lanes and
+  reports the real donor metrics; **Restore Link** returns to `link_on`.
+  The table compares the selected run with the previous one; the Stage 2A
+  block (Run 5 only) carries the neuralese-vs-English headline.
+- LoopScope: click a prompt to re-light the 44-visit helix with that
+  prompt's logit-lens correct probability; scrub or play the timeline.
+  **Phase-4 decode** draws per-visit top-1 spokes (amber logit lens, teal
+  Patchscope) and labels the informative visits. **DiscoLoop cure** draws
+  the real Loop-2-exit → Loop-3-entry rescue (held-out 0.01 → 0.68).
+  **Layer-19 steering (NULL)** draws the held-out null as a dashed
+  zero-effect marker with its CI. **Self-healing (p2–3)** keeps the
+  Phase-2–3 γ1.0 trajectories.
+- Continuous-SLM: pick any of the 26 Phase-4 replay episodes (fact update,
+  barge-in, silent monitor, distractor, long horizon) — seeds repeat across
+  categories, so episodes are keyed by category + seed. Scrub or play the
+  10 Hz tick lanes. EVENT beads are the real input tokens; GEN beads are
+  the real emissions (`<idle>` dimmed); the bracket and probe track show
+  the mid-event start and the reported interruption crossing.
 
 ## Data and display notes
 
@@ -133,37 +155,41 @@ cp ../continuous-slm/reports/metrics-phase2.json reports/continuous-slm/
   odor sources) is the documented `VirtualArena` default. Position,
   heading, sensory channels, episode, reward and looming flag come from
   each exported frame.
-- Layer counts come from `load_info.n_layers_a/b`; routed layers from
-  `bridge.routed_layers`; arc opacity from `gates_final`; arc thickness
-  from `mean_delta_margin_last50`; the readouts use `suite4_readability`,
-  `recovery_post_training` and `suite1_coercion.donor_swap_delta_margin`.
-  If a metrics file lacks layer counts, the documented architecture is
-  used and labelled in the panel.
-- Run 2 Twin B is Phi-4-mini-instruct (Gemma was gated without an HF
-  token); Run 3 is Gemma-3-4B plus rank-16 LoRA on layers 21–33. The
-  table states both runs side by side; cross-run comparisons are
-  directional only.
-- LoopScope radius and colour come from
-  `loop3_diagnosis.aggregate.per_layer_mean_resid_norm` (66 real values,
-  3 loops × 22 layers); node brightness from each prompt's
-  `correct_prob` per visit; the intervention table from
-  `followup3.layer19_beta035_generation`, `followup3.disco_full_hard24`
-  and `self_healing`; the neuron table from `neuron_discovery.top_flip_z`.
-  The `entry ‖h‖ 29 → 208` markers are the report's loop-entry norms.
-- Continuous-SLM lane beads are `candidate_choice` per tick; check/cross
-  marks use the real greedy fact word vs `current_fact`; polling diamonds
-  are `pivot_supervised_polling.records` (known fact, correctness); the
-  headline 110/110 vs 62/110, 0.36 / 3.6-tick latencies, 0.972
-  current-fact probe and 0.326 SAE AUC are read from `metrics-phase2.json`.
+- Twins layer counts come from `load_info.n_layers_a/b`; routed layers
+  from `bridge.routed_layers`; gates from `gates_final`; arc thickness
+  from `mean_delta_margin_last50`; readouts from `suite4_readability`,
+  `recovery_post_training` and `suite1_coercion`. Run 5 numbers come from
+  `stage2a_benchmark` (`alignment_sensitivity`, `performance`, `speed`)
+  and `text_preservation_check.post_training`. Run 2 Twin B is
+  Phi-4-mini-instruct; Run 3 is Gemma-3-4B + LoRA; Run 5 is Gemma-4-E4B-it
+  (4-bit NF4) + LoRA. Cross-run changes are directional only.
+- LoopScope radius/colour come from
+  `loop3_diagnosis.aggregate.per_layer_mean_resid_norm` (66 values, 3 loops
+  × 22 layers); node brightness from each prompt's `correct_prob`; the
+  neuron table from `neuron_discovery.top_flip_z`. Phase-4 rows come from
+  `d1_decode.per_visit` (logit/Patchscope top-1 per visit),
+  `d1_decode.lenses` (paired Loop2−Loop1 deltas + CIs),
+  `d2_heldout.steering` (β0.35 null), `d2_heldout.loop3` (DiscoLoop) and
+  `deliverable_status` (LoopMax not run). The steering toggle is a null by
+  design: the dashed marker is the honest zero effect, not a gain.
+- Continuous-SLM lane beads are the real `channel`/`role`/`input_text`/
+  `emitted_text` per tick from `replay-phase4-openended.json`. Category
+  scores aggregate `streaming_scores_by_category`; latency, probes, the
+  polling/turn-based baselines and long-horizon numbers come from
+  `metrics-phase4-openended.json`. The caveat states the cat-5 silence
+  failure, the polling wall-clock artefact (parallel re-forwards, not fewer
+  positions), and the single-seed bistability.
 
 ## QA
 
-`reports/viewer-qa-p23/` holds headless Chromium (SwiftShader) screenshots
-of both new scenes and every toggle, plus `qa-result.json` and the
-`qa-p23.py` script that produced them (served from the workspace root on
-the Contabo VPS, zero console errors, zero page errors, zero failed
-requests). `reports/viewer-qa/` and `reports/viewer-qa-sae/` cover the
-shipped Flybrain / Twins / SAE build.
+`reports/viewer-qa/qa-phase4.py` drives the Phase-4 build: it serves the
+workspace root, switches all four scenes by click and by keys 1–4,
+exercises every new toggle and episode, parses `phase4-metrics.json`,
+`metrics-phase4-openended.json` and `l4-run5/metrics.json`, and asserts the
+rendered DOM strings match those files. Screenshots are named by scene
+(`scene-flybrain.png`, `scene-twins-run5.png`, `scene-loopscope*.png`,
+`scene-continuous-slm*.png`). `viewer-qa-p23/` and `viewer-qa-sae/` keep the
+earlier Phase-2–3 / SAE passes.
 
 ## Files
 
@@ -174,8 +200,8 @@ web/
   js/app.js               shared renderer, scene switch, timers, HUD wiring
   js/flybrain-scene.js    point cloud, picking, region mute
   js/twins-scene.js       towers, layer slabs, routed Bezier arcs, states
-  js/loopscope-scene.js   visit helix, loop-3 extension, steering, healing
-  js/slm-scene.js         10 Hz streaming/polling lanes, pivot + probe marks
+  js/loopscope-scene.js   visit helix, Loop-3 extension, P4 decode, null steering
+  js/slm-scene.js         Phase-4 event/gen tick lanes, pivot + probe marks
   js/arena.js             2D arena inset
   js/colors.js            intensity + SAE ramps
   js/scene-util.js        shared sprites, textures, norm ramp

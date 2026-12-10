@@ -7,9 +7,12 @@
 //    66 real values: 3 loops × 22 layers)
 //  - node brightness/size = the selected prompt's real logit-lens correct
 //    probability at that visit (loopscope-frames-p23.json, 24 prompts × 44)
+//  - Phase-4 decode spokes = the real per-visit top-1 answer recovery of the
+//    logit lens vs Patchscope on the 48-prompt subset (phase4-metrics.json)
 //  - healing ghosts = the real per-visit relative distance to the clean
 //    trajectory for structured γ=1.0 and random γ=1.0 perturbations
-//  - readouts = phase23-metrics.json (steering, DiscoLoop, neuron stats)
+//  - readouts = phase23-metrics.json (geometry) + phase4-metrics.json
+//    (held-out n=100 steering null, DiscoLoop cure, lens comparison)
 // Nothing on screen is synthetic except the helix *layout*, which is stated
 // as a schematic in the panel.
 
@@ -35,6 +38,16 @@ function radiusFor(t) {
   return R0 + R_SPAN * Math.pow(t, 0.8);
 }
 
+function fmtPctShort(v) {
+  return Number.isFinite(Number(v)) ? `${(Number(v) * 100).toFixed(0)}%` : '—';
+}
+
+function fmtSigned(v, digits = 2) {
+  if (!Number.isFinite(Number(v))) return '—';
+  const n = Number(v);
+  return `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(digits)}`;
+}
+
 export class LoopscopeScene {
   constructor() {
     this.scene = new THREE.Scene();
@@ -42,7 +55,7 @@ export class LoopscopeScene {
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.views = {
-      reset: { pos: [5.9, 3.35, 6.8], target: [0.2, 2.45, 0] },
+      reset: { pos: [6.4, 3.95, 7.4], target: [0.2, 2.5, 0] },
       top: { pos: [0.2, 9.2, 0.01], target: [0.2, 2.1, 0] },
       side: { pos: [9.0, 2.9, 0], target: [0.2, 2.1, 0] },
       front: { pos: [0.2, 2.9, 9.0], target: [0.2, 2.1, 0] },
@@ -50,10 +63,11 @@ export class LoopscopeScene {
     this.minDistance = 2.6;
     this.maxDistance = 18;
     this.promptIndex = 0;
-    this.visit = 0;
+    this.visit = 16; // visit 17 = L16 Loop 1, the informative mid-stack readout
     this.disco = false;
     this.steer = false;
     this.heal = false;
+    this.lens = false;
     this.discoMix = 0; // 0 = stock Loop 3, 1 = DiscoLoop rescued
     this.discoTarget = 0;
     this.nodes = [];
@@ -63,11 +77,13 @@ export class LoopscopeScene {
     this.healGroup = null;
     this.steerGroup = null;
     this.discoGroup = null;
+    this.lensGroup = null;
     this.loop3Label = null;
     this.notes = null;
     this.entryLabels = [];
     this.prompts = [];
     this.cp = [];
+    this.phase4 = null;
     this.dotTex = dotTexture();
     this.ringTex = ringTexture();
     this.ringRedTex = ringTexture('217,138,122', 3);
@@ -170,12 +186,89 @@ export class LoopscopeScene {
       subgroups: discovery.subgroups || {},
     };
 
+    // ---- Phase 4: held-out decode + validation (real, inspectable) ----
+    const p4 = entry.phase4 || null;
+    this.phase4 = p4;
+    const decode = p4?.d1_decode || null;
+    const perVisit = (decode?.per_visit || []).slice(0, LAYERS * 2);
+    const lenses = decode?.lenses || {};
+    const derived = decode?.derived || {};
+    const held = p4?.d2_heldout || null;
+    const heldSteer = held?.steering || null;
+    const loop3 = held?.loop3 || null;
+    const steerPair = heldSteer?.paired_vs_pooled_random?.['steer_b035_gen__mathlogic'] || null;
+    const discoPair = loop3?.paired_vs_random_entry?.disco_rel10__all100 || null;
+    const lensAt = (visit) => {
+      const row = perVisit[visit - 1];
+      if (!row) return { logit: null, patch: null };
+      return { logit: Number(row.logit_top1), patch: Number(row.patchscope_top1) };
+    };
+    this.notes.phase4 = p4 ? {
+      model: p4.model,
+      cohorts: held?.cohorts || null,
+      perVisit,
+      lens: {
+        logit: {
+          delta: Number(lenses.logit?.loop2_minus_loop1_mean),
+          ci: lenses.logit?.loop2_minus_loop1_ci95 || null,
+          l1: Number(derived.logit_mean_loop1),
+          l2: Number(derived.logit_mean_loop2),
+        },
+        patch: {
+          delta: Number(lenses.patchscope?.loop2_minus_loop1_mean),
+          ci: lenses.patchscope?.loop2_minus_loop1_ci95 || null,
+          l1: Number(derived.patchscope_mean_loop1),
+          l2: Number(derived.patchscope_mean_loop2),
+        },
+        tuned: {
+          delta: Number(lenses.tuned?.loop2_minus_loop1_mean),
+          ci: lenses.tuned?.loop2_minus_loop1_ci95 || null,
+        },
+        v17: lensAt(17),
+        v21: lensAt(21),
+        v22: lensAt(22),
+        v43: lensAt(43),
+        v44: lensAt(44),
+        verbalization: decode?.patchscope_verbalization?.contains_rate ?? null,
+        verbalizationN: decode?.patchscope_verbalization?.n ?? null,
+        floor: decode?.patchscope_random_floor?.top1_acc ?? null,
+        coverage: decode?.latentlens_meta?.answer_coverage_in_corpus ?? null,
+      },
+      steer: {
+        cohort: 'math/logic',
+        n: steerPair?.n ?? null,
+        stock: heldSteer?.stock?.mathlogic ?? null,
+        b035: heldSteer?.steer_b035_gen?.mathlogic ?? null,
+        b050: heldSteer?.steer_b050_gen?.mathlogic ?? null,
+        diff: steerPair?.diff ?? null,
+        ci: steerPair?.ci95 || null,
+        all100Diff: heldSteer?.paired_vs_pooled_random?.steer_b035_gen__all100?.diff ?? null,
+        all100Ci: heldSteer?.paired_vs_pooled_random?.steer_b035_gen__all100?.ci95 || null,
+      },
+      loop3: {
+        stock2: loop3?.stock2?.all100 ?? null,
+        stock3: loop3?.stock3_gen?.all100 ?? null,
+        disco: loop3?.disco_rel10_loop3_gen?.all100 ?? null,
+        random: loop3?.randentry_rel10_loop3_gen?.all100 ?? null,
+        diff: discoPair?.diff ?? null,
+        ci: discoPair?.ci95 || null,
+        mathlogic: {
+          stock2: loop3?.stock2?.mathlogic ?? null,
+          disco: loop3?.disco_rel10_loop3_gen?.mathlogic ?? null,
+        },
+        firstToken: loop3?.first_token || null,
+      },
+      loopmax: p4.deliverable_status?.d3_loopmax?.status || 'NOT RUN',
+      steercheck: p4.deliverable_status?.d2_heldout?.steercheck_kl_matched || null,
+    } : null;
+
     this._buildTrack();
     this._buildLabels();
     this._buildHighlight();
     this._buildSteer();
     this._buildDisco();
     this._buildHealing();
+    this._buildLens();
     this.setPrompt(this.promptIndex);
     this.setVisit(this.visit);
     return this;
@@ -251,15 +344,8 @@ export class LoopscopeScene {
       this.group.add(t);
       this.entryLabels.push(t);
     }
-    // One-line Loop-3 verdict (real aggregate numbers).
-    const cos = this.notes?.cosMean;
-    const verdict = textSprite(
-      `Loop 3 · cosine ${Number(cos).toFixed(2)} vs Loop 2 · 0.00 contains`,
-      { color: '#e0a89c', size: 24, scale: 1.0 },
-    );
-    const anchor = this._pos(LAYERS * 2 + 8);
-    verdict.position.set(anchor.x + 1.25, anchor.y + 0.25, anchor.z);
-    this.group.add(verdict);
+    // One-line Loop-3 verdict is folded into the scene legend at the bottom so
+    // it cannot slide under the top bar; the panel carries the full numbers.
 
     // Red entry ring makes the Loop-2 → Loop-3 norm jump findable at a glance.
     const jump = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -280,32 +366,45 @@ export class LoopscopeScene {
   }
 
   _buildSteer() {
+    // Held-out layer-19 steering is a NULL: the β=0.35 direction does not beat
+    // norm-matched random directions (paired +0.007, CI [−0.060, +0.075]).
+    // It is drawn as a dashed, zero-length effect with a CI whisker, not a jump.
     const g = new THREE.Group();
     const p = this._pos(19);
-    const dir = new THREE.Vector3(p.x, 0.16, p.z).normalize();
-    const start = p.clone();
-    const end = p.clone().addScaledVector(dir, 0.62).add(new THREE.Vector3(0, 0.34, 0));
+    const dir = new THREE.Vector3(p.x, 0, p.z);
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+    dir.normalize();
+    const end = p.clone().addScaledVector(dir, 0.62);
     const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([start, end]),
-      new THREE.LineBasicMaterial({ color: 0xdfa14a, transparent: true, opacity: 0.9 })
+      new THREE.BufferGeometry().setFromPoints([p, end]),
+      new THREE.LineDashedMaterial({
+        color: 0x9aa3b2, transparent: true, opacity: 0.8, dashSize: 0.05, gapSize: 0.045,
+      })
     );
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.045, 0.14, 8),
-      new THREE.MeshBasicMaterial({ color: 0xdfa14a, transparent: true, opacity: 0.9 })
+    line.computeLineDistances();
+    // Zero-effect tick: a short bar across the null end (nothing moved).
+    const tickPts = [];
+    const perp = new THREE.Vector3(-dir.z, 0, dir.x);
+    tickPts.push(end.clone().addScaledVector(perp, -0.09), end.clone().addScaledVector(perp, 0.09));
+    const zero = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(tickPts),
+      new THREE.LineBasicMaterial({ color: 0xb9c2d0, transparent: true, opacity: 0.9 })
     );
-    cone.position.copy(end);
-    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
     const ring1 = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.ringTex, transparent: true, depthTest: false, opacity: 0.85,
+      map: this.ringTex, transparent: true, depthTest: false, opacity: 0.55,
     }));
     ring1.position.copy(this._pos(19));
     ring1.scale.setScalar(0.17);
     const ring2 = new THREE.Sprite(ring1.material.clone());
     ring2.position.copy(this._pos(19 + LAYERS));
     ring2.scale.setScalar(0.15);
-    const label = textSprite('L19 β0.35 · Loop 1 only', { color: '#e6cfa8', size: 24, scale: 0.58 });
-    label.position.copy(end).add(new THREE.Vector3(0.1, 0.22, 0));
-    g.add(line, cone, ring1, ring2, label);
+    const s = this.notes?.phase4?.steer;
+    const nullText = s && Number.isFinite(s.diff)
+      ? `L19 β0.35 · held-out NULL · ${fmtSigned(s.diff, 3)} CI ${fmtSigned(s.ci?.[0], 3)}..${fmtSigned(s.ci?.[1], 3)}`
+      : 'L19 β0.35 · held-out NULL (n=100)';
+    const label = textSprite(nullText, { color: '#c4ccda', size: 24, scale: 1.35 });
+    label.position.copy(p).add(new THREE.Vector3(-0.15, -0.58, 0.1));
+    g.add(line, zero, ring1, ring2, label);
     g.visible = false;
     this.steerGroup = g;
     this.group.add(g);
@@ -322,10 +421,12 @@ export class LoopscopeScene {
       new THREE.TubeGeometry(curve, 32, 0.014, 6, false),
       new THREE.MeshBasicMaterial({ color: 0x74b39a, transparent: true, opacity: 0.75, depthWrite: false })
     );
-    const label = textSprite('DiscoLoop rescue · Loop-2 exit → Loop-3 entry', {
-      color: '#a9d3bd', size: 23, scale: 0.68,
-    });
-    label.position.copy(mid).add(new THREE.Vector3(0.85, 0.02, 0));
+    const l3 = this.notes?.phase4?.loop3;
+    const discoText = l3 && Number.isFinite(l3.disco)
+      ? `DiscoLoop α1.0 · held-out ${fmtPctShort(l3.stock3)} → ${fmtPctShort(l3.disco)} · CI ${fmtSigned(l3.ci?.[0], 2)}..${fmtSigned(l3.ci?.[1], 2)}`
+      : 'DiscoLoop rescue · Loop-2 exit → Loop-3 entry';
+    const label = textSprite(discoText, { color: '#a9d3bd', size: 23, scale: 1.4 });
+    label.position.copy(mid).add(new THREE.Vector3(0.9, 0.05, 0));
     g.add(tube, label);
     g.visible = false;
     this.discoGroup = g;
@@ -374,6 +475,81 @@ export class LoopscopeScene {
     g.add(pert);
     g.visible = false;
     this.healGroup = g;
+    this.group.add(g);
+  }
+
+  _buildLens() {
+    const g = new THREE.Group();
+    const p4 = this.notes?.phase4;
+    const per = p4?.perVisit || [];
+    if (!p4 || per.length < LAYERS * 2) {
+      this.lensGroup = g;
+      g.visible = false;
+      this.group.add(g);
+      return;
+    }
+    const logitPts = [];
+    const patchPts = [];
+    const logitDots = [];
+    const patchDots = [];
+    const spoke = (v, value, angleOffset, pts) => {
+      const base = this._pos(v);
+      const dir = new THREE.Vector3(base.x, 0, base.z);
+      if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+      dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), angleOffset);
+      const len = 0.035 + 0.62 * clamp(Number(value) || 0, 0, 1);
+      const end = base.clone().addScaledVector(dir, len);
+      pts.push(base.clone(), end);
+      return end;
+    };
+    for (let v = 0; v < LAYERS * 2; v += 1) {
+      const row = per[v] || {};
+      const logitEnd = spoke(v, row.logit_top1, 0.16, logitPts);
+      const patchEnd = spoke(v, row.patchscope_top1, -0.16, patchPts);
+      logitDots.push(logitEnd);
+      patchDots.push(patchEnd);
+    }
+    const addSpokes = (pts, color) => {
+      const line = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.62 })
+      );
+      g.add(line);
+    };
+    addSpokes(logitPts, 0xdfa14a);
+    addSpokes(patchPts, 0x74b39a);
+    const addDots = (dots, color) => {
+      for (const p of dots) {
+        const dot = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.dotTex, color, transparent: true, depthTest: false, depthWrite: false, opacity: 0.9,
+        }));
+        dot.position.copy(p);
+        dot.scale.setScalar(0.026);
+        dot.renderOrder = 5;
+        g.add(dot);
+      }
+    };
+    addDots(logitDots, 0xdfa14a);
+    addDots(patchDots, 0x74b39a);
+
+    const lens = p4.lens;
+    const f2 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) : '—');
+    const f3 = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(3) : '—');
+    const tag17 = textSprite(
+      `v17 · logit ${f2(lens.v17.logit)} · Patchscope ${f2(lens.v17.patch)} (×7)`,
+      { color: '#a9d3bd', size: 24, scale: 1.3 },
+    );
+    tag17.position.copy(this._pos(16)).add(new THREE.Vector3(0.35, 0.72, 0));
+    g.add(tag17);
+    const tag44 = textSprite(
+      `v44 · logit ${f2(lens.v44.logit)} · Patchscope ${f3(lens.v44.patch)}`,
+      { color: '#e6cfa8', size: 24, scale: 1.3 },
+    );
+    tag44.position.copy(this._pos(43)).add(new THREE.Vector3(0.62, 0.3, 0));
+    g.add(tag44);
+
+    g.visible = this.lens;
+    this.lensGroup = g;
     this.group.add(g);
   }
 
@@ -448,6 +624,12 @@ export class LoopscopeScene {
     this.steer = Boolean(on);
     if (this.steerGroup) this.steerGroup.visible = this.steer && !this.heal;
     return this.steer;
+  }
+
+  setLens(on) {
+    this.lens = Boolean(on);
+    if (this.lensGroup) this.lensGroup.visible = this.lens;
+    return this.lens;
   }
 
   setHeal(on) {
