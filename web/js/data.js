@@ -7,6 +7,12 @@ const FLYBRAIN_PATHS = [
   'data/sample-frames.json',
 ];
 
+const SAE_PATHS = [
+  '../reports/sae-features.json',
+  'reports/sae-features.json',
+  'data/sae-features.json',
+];
+
 const TWIN_PATHS = {
   run2: [
     '../../neural-twins/reports/l4-run2/metrics.json',
@@ -75,6 +81,76 @@ export async function loadFlybrain() {
     }
   }
   return { data, url };
+}
+
+// Track 5 TopK SAE companion (flybrain.track5_sae_features.v1). The full
+// artifact covers all 139,255 neurons; the viewer joins the 5,000-neuron
+// subsample on exact root_id digits. root_id values exceed
+// Number.MAX_SAFE_INTEGER, so — like the frame loader — ids are recovered
+// from the raw text and never passed through Number(). Returns null when
+// the artifact is absent or malformed so the viewer degrades to the
+// anatomical mode instead of failing blank.
+export async function loadSae(viewerRootIds) {
+  let url;
+  let text;
+  try {
+    // The 5.6 MB artifact needs a longer budget than the 20 s frame-data
+    // default on a loaded dev box; fetchFirst's default stays for frames.
+    const res = await fetch(SAE_PATHS[0], { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    url = SAE_PATHS[0];
+    text = await res.text();
+  } catch {
+    try {
+      ({ url, text } = await fetchFirst(SAE_PATHS.slice(1)));
+    } catch {
+      return null;
+    }
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!data || data.schema !== 'flybrain.track5_sae_features.v1'
+    || !Array.isArray(data.root_ids) || !Array.isArray(data.top_feature)
+    || !Array.isArray(data.top_loading) || !Array.isArray(data.features)) {
+    return null;
+  }
+  const n = viewerRootIds.length;
+  const match = text.match(/"root_ids"\s*:\s*\[([^\]]*)\]/);
+  const saeIds = match
+    ? match[1].split(',').map((s) => s.trim().replace(/^"|"$/g, '')).filter(Boolean)
+    : data.root_ids.map(String);
+  if (saeIds.length !== data.top_feature.length) return null;
+  const indexByRootId = new Map(saeIds.map((id, i) => [id, i]));
+  const perNeuron = new Array(n).fill(null);
+  let matched = 0;
+  for (let i = 0; i < n; i += 1) {
+    const j = indexByRootId.get(String(viewerRootIds[i]));
+    if (j === undefined) continue;
+    matched += 1;
+    perNeuron[i] = {
+      featureId: data.top_feature[j],
+      loading: data.top_loading[j],
+      contribution: Array.isArray(data.top_contribution) ? data.top_contribution[j] : null,
+    };
+  }
+  const featureById = new Map();
+  for (const f of data.features) {
+    if (f && Number.isFinite(f.feature_id)) featureById.set(f.feature_id, f);
+  }
+  return {
+    url,
+    schema: data.schema,
+    nTotal: data.n_neurons_total ?? data.n_neurons ?? saeIds.length,
+    nFeatures: data.n_features ?? data.features.length,
+    kTrained: data.k_trained ?? null,
+    matched,
+    perNeuron,
+    featureById,
+  };
 }
 
 export async function loadTwins() {

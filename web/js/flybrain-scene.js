@@ -3,7 +3,7 @@
 // centred on the subsample centroid and scaled to a unit view volume.
 
 import * as THREE from 'three';
-import { intensityRamp, MUTED_RGB, SPIKE_THRESHOLD } from './colors.js';
+import { intensityRamp, MUTED_RGB, SPIKE_THRESHOLD, saeFeatureRgb } from './colors.js';
 
 const Z_EXAGGERATION = 8; // display-only; noted in the source line
 
@@ -48,6 +48,11 @@ export class FlybrainScene {
     this.raycaster = new THREE.Raycaster();
     this.raycaster.params.Points.threshold = 0.014;
     this.muted = new Set();
+    // Colour mode: 'regions' (intensity ramp, the shipped behaviour) or
+    // 'sae' (categorical colour by each neuron's top SAE feature).
+    this.colorMode = 'regions';
+    this.sae = null; // attached later via attachSae(); null = no SAE data
+    this.mutedFeatures = new Set();
     this.selected = -1;
     this.frameIndex = 0;
     this.views = {
@@ -149,6 +154,111 @@ export class FlybrainScene {
       .map(([name, count]) => ({ name, count, muted: this.muted.has(name) }));
   }
 
+  // ---------- SAE functional assemblies ----------
+  // The sae payload is already joined to the viewer's 5,000 neurons by
+  // exact root_id (see loadSae in data.js): perNeuron[i] is null when the
+  // neuron has no SAE assignment, otherwise { featureId, loading,
+  // contribution }. Attaching is cheap and never rebuilds the cloud.
+  attachSae(sae) {
+    this.sae = sae || null;
+    if (!this.sae) {
+      if (this.colorMode === 'sae') this.colorMode = 'regions';
+      this.mutedFeatures.clear();
+      this._paint();
+      return null;
+    }
+    this.featureCounts = new Map();
+    for (const p of this.sae.perNeuron) {
+      if (!p) continue;
+      this.featureCounts.set(p.featureId, (this.featureCounts.get(p.featureId) || 0) + 1);
+    }
+    this._paint();
+    return this.sae;
+  }
+
+  hasSae() {
+    return Boolean(this.sae);
+  }
+
+  setColorMode(mode) {
+    if (mode === 'sae' && !this.sae) mode = 'regions';
+    this.colorMode = mode === 'sae' ? 'sae' : 'regions';
+    // Slightly larger points in SAE mode: 83 similar-muted categorical
+    // hues need the pixels to stay legible. Intensity mode keeps the
+    // shipped size. Picking threshold is unaffected (raycast, not pixels).
+    if (this.material) this.material.size = this.colorMode === 'sae' ? 0.021 : 0.015;
+    this._paint();
+    return this.colorMode;
+  }
+
+  featureMeta(featureId) {
+    return this.sae ? this.sae.featureById.get(featureId) || null : null;
+  }
+
+  featureLabelled(featureId) {
+    const m = this.featureMeta(featureId);
+    return Boolean(m && (m.dominant_cell_type || m.dominant_super_class));
+  }
+
+  featureRows() {
+    if (!this.sae) return [];
+    return [...this.featureCounts.entries()]
+      .sort((a, b) => (b[1] - a[1]) || (a[0] - b[0]))
+      .map(([featureId, count]) => {
+        const meta = this.featureMeta(featureId);
+        return {
+          featureId,
+          count,
+          muted: this.mutedFeatures.has(featureId),
+          labelled: this.featureLabelled(featureId),
+          dominantCellType: meta?.dominant_cell_type ?? null,
+          dominantSuperClass: meta?.dominant_super_class ?? null,
+          purity: meta?.purity_super_class ?? null,
+          weightedPurity: meta?.weighted_purity_super_class ?? null,
+          meanActivation: meta?.mean_activation ?? null,
+        };
+      });
+  }
+
+  setFeatureMuted(featureId, muted) {
+    if (muted) this.mutedFeatures.add(featureId);
+    else this.mutedFeatures.delete(featureId);
+    this._paint();
+  }
+
+  isFeatureMuted(featureId) {
+    return this.mutedFeatures.has(featureId);
+  }
+
+  mutedFeatureCount() {
+    let total = 0;
+    for (const f of this.mutedFeatures) total += this.featureCounts?.get(f) || 0;
+    return total;
+  }
+
+  clearFeatureMutes() {
+    this.mutedFeatures.clear();
+    this._paint();
+  }
+
+  saeForNeuron(i) {
+    if (!this.sae) return null;
+    const p = this.sae.perNeuron[i];
+    if (!p) return null;
+    const meta = this.featureMeta(p.featureId);
+    return {
+      ...p,
+      labelled: this.featureLabelled(p.featureId),
+      dominantCellType: meta?.dominant_cell_type ?? null,
+      dominantSuperClass: meta?.dominant_super_class ?? null,
+      purity: meta?.purity_super_class ?? null,
+      weightedPurity: meta?.weighted_purity_super_class ?? null,
+      monosemanticity: meta?.monosemanticity ?? null,
+      meanActivation: meta?.mean_activation ?? null,
+      featureMuted: this.mutedFeatures.has(p.featureId),
+    };
+  }
+
   setMuted(region, muted) {
     if (muted) this.muted.add(region);
     else this.muted.delete(region);
@@ -166,11 +276,14 @@ export class FlybrainScene {
   }
 
   mutedActiveCount() {
-    if (!this.muted.size) return 0;
+    if (!this.muted.size && !this.mutedFeatures.size) return 0;
     const inten = this.data.frames[this.frameIndex].intensities;
     let total = 0;
     for (let i = 0; i < this.n; i += 1) {
-      if (this.muted.has(this.regions[i]) && inten[i] >= SPIKE_THRESHOLD) total += 1;
+      const regionMuted = this.muted.has(this.regions[i]);
+      const p = this.sae?.perNeuron[i];
+      const featureMuted = Boolean(p && this.mutedFeatures.has(p.featureId));
+      if ((regionMuted || featureMuted) && inten[i] >= SPIKE_THRESHOLD) total += 1;
     }
     return total;
   }
@@ -183,12 +296,31 @@ export class FlybrainScene {
   _paint() {
     const inten = this.data.frames[this.frameIndex].intensities;
     const col = this.colors;
+    const saeMode = this.colorMode === 'sae' && this.sae;
     for (let i = 0; i < this.n; i += 1) {
       let r;
       let g;
       let b;
-      if (this.muted.has(this.regions[i])) {
+      const p = saeMode ? this.sae.perNeuron[i] : null;
+      const featureMuted = Boolean(p && this.mutedFeatures.has(p.featureId));
+      if (this.muted.has(this.regions[i]) || featureMuted) {
+        // Lesioned in either colouring. In SAE mode a region mute reads
+        // slightly dimmer than a feature mute so the two stay tellable
+        // apart in the legend counts; both are near-black slate.
         [r, g, b] = MUTED_RGB;
+        if (saeMode && featureMuted && !this.muted.has(this.regions[i])) {
+          r *= 0.45; g *= 0.45; b *= 0.45;
+        }
+      } else if (saeMode) {
+        // Static per-neuron assembly colour; intensity no longer drives
+        // colour in this mode (the inspector still shows it). Neurons
+        // with no SAE assignment fall back to the dim intensity slate.
+        if (p) {
+          [r, g, b] = saeFeatureRgb(p.featureId, this.featureLabelled(p.featureId));
+        } else {
+          [r, g, b] = intensityRamp(inten[i]);
+          r *= 0.45; g *= 0.45; b *= 0.45;
+        }
       } else {
         [r, g, b] = intensityRamp(inten[i]);
       }
@@ -224,6 +356,7 @@ export class FlybrainScene {
     const i = this.selected;
     const frame = this.data.frames[this.frameIndex];
     const value = Number(frame.intensities[i]);
+    const sae = this.saeForNeuron(i);
     return {
       index: i,
       rootId: String(this.rootIds[i]),
@@ -232,7 +365,10 @@ export class FlybrainScene {
       active: value >= SPIKE_THRESHOLD,
       frame: this.frameIndex,
       frameStep: frame.step,
-      muted: this.muted.has(this.regions[i]),
+      muted: this.muted.has(this.regions[i]) || Boolean(sae?.featureMuted),
+      regionMuted: this.muted.has(this.regions[i]),
+      featureMuted: Boolean(sae?.featureMuted),
+      sae,
     };
   }
 

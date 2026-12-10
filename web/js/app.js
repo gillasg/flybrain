@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadFlybrain, loadTwins, fmtInt, fmtNum, fmtPct } from './data.js';
+import { loadFlybrain, loadSae, loadTwins, fmtInt, fmtNum, fmtPct } from './data.js';
+import { saeFeatureCss } from './colors.js';
 import { FlybrainScene } from './flybrain-scene.js';
 import { TwinsScene } from './twins-scene.js';
 import { ArenaInset } from './arena.js';
@@ -35,6 +36,8 @@ const twins = new TwinsScene();
 const arena = new ArenaInset($('arena-canvas'), $('arena-stats'), $('sens-bars'), $('arena-episode'));
 
 let active = 'flybrain';
+let colorMode = 'regions';
+let saePayload = null;
 let flyPayload = null;
 let twinRuns = null;
 let twinUrls = {};
@@ -155,12 +158,94 @@ function advanceFrame() {
 // ---------- flybrain regions / inspector ----------
 function refreshMutedLine() {
   if (!flyPayload) return;
-  const total = fly.mutedCount();
+  const regionMuted = fly.mutedCount();
+  const featureMuted = fly.mutedFeatureCount();
   const activeMuted = fly.mutedActiveCount();
-  $('muted-line').textContent = total
-    ? `muted ${fmtInt(total)} / ${fmtInt(fly.n)} · ${fmtInt(activeMuted)} spiking at this frame`
+  // Union count (a neuron can be both region- and feature-muted).
+  let union = 0;
+  if (regionMuted || featureMuted) {
+    for (let i = 0; i < fly.n; i += 1) {
+      const p = fly.sae?.perNeuron[i];
+      if (fly.muted.has(fly.regions[i]) || (p && fly.mutedFeatures.has(p.featureId))) union += 1;
+    }
+  }
+  const parts = [];
+  if (regionMuted) parts.push(`${fly.muted.size} region${fly.muted.size === 1 ? '' : 's'}`);
+  if (featureMuted) parts.push(`${fly.mutedFeatures.size} feature${fly.mutedFeatures.size === 1 ? '' : 's'}`);
+  $('muted-line').textContent = union
+    ? `muted ${fmtInt(union)} / ${fmtInt(fly.n)} (${parts.join(' + ')}) · ${fmtInt(activeMuted)} spiking`
     : `muted 0 / ${fmtInt(fly.n)}`;
-  $('regions-meta').textContent = fly.muted.size ? `${fly.muted.size} muted` : 'none muted';
+  $('regions-meta').textContent = parts.length ? `${parts.join(' + ')} muted` : 'none muted';
+}
+
+function fmtLoading(v) {
+  return Number.isFinite(v) ? Number(v).toFixed(4) : '—';
+}
+
+function fmtPurity(v) {
+  return Number.isFinite(v) ? Number(v).toFixed(3) : '—';
+}
+
+function buildFeatureList() {
+  const list = $('sae-list');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!fly.hasSae()) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'SAE features unavailable — Track 5 sae-features.json did not load or did not join to the 5,000-neuron subsample.';
+    list.appendChild(p);
+    return;
+  }
+  for (const row of fly.featureRows()) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `region-row sae-row${row.muted ? ' muted' : ''}`;
+    btn.dataset.feature = String(row.featureId);
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = saeFeatureCss(row.featureId, row.labelled);
+    const name = document.createElement('span');
+    name.className = 'rname';
+    name.textContent = `F${row.featureId}`;
+    const sub = document.createElement('span');
+    sub.className = 'rsub';
+    sub.textContent = row.labelled
+      ? `${row.dominantCellType || row.dominantSuperClass} · purity ${fmtPurity(row.purity)}`
+      : 'unlabelled in metadata';
+    name.appendChild(sub);
+    const count = document.createElement('span');
+    count.className = 'rcount';
+    count.textContent = fmtInt(row.count);
+    btn.append(dot, name, count);
+    btn.addEventListener('click', () => toggleFeature(row.featureId));
+    list.appendChild(btn);
+  }
+}
+
+function toggleFeature(featureId) {
+  if (!flyPayload || !fly.hasSae()) return;
+  fly.setFeatureMuted(featureId, !fly.isFeatureMuted(featureId));
+  buildFeatureList();
+  refreshMutedLine();
+  refreshInspector();
+}
+
+function setColorMode(mode) {
+  if (mode === 'sae' && !fly.hasSae()) mode = 'regions';
+  colorMode = fly.setColorMode(mode);
+  for (const btn of $('color-mode-toggle').querySelectorAll('button')) {
+    const on = btn.dataset.colorMode === colorMode;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  $('regions-body').hidden = colorMode === 'sae';
+  $('sae-body').hidden = colorMode !== 'sae';
+  $('left-panel-title').textContent = colorMode === 'sae' ? 'SAE functional assemblies' : 'Neuron regions';
+  if (colorMode === 'sae') buildFeatureList();
+  refreshMutedLine();
+  refreshInspector();
+  updateSourceLine();
 }
 
 function buildRegionList() {
@@ -207,15 +292,46 @@ function refreshInspector() {
   $('insp-root').textContent = info.rootId;
   $('insp-intensity').textContent = info.intensity.toFixed(4);
   $('insp-state').textContent = info.muted
-    ? 'muted (region lesioned)'
+    ? `muted (${info.regionMuted && info.featureMuted ? 'region + feature lesioned'
+        : info.regionMuted ? 'region lesioned' : 'feature lesioned'})`
     : (info.active ? 'spiking' : 'sub-threshold');
   $('insp-frame').textContent = `${info.frame + 1} · step ${fmtInt(info.frameStep)}`;
   $('insp-bar').style.width = `${Math.min(100, Math.max(0, info.intensity * 100))}%`;
   const btn = $('insp-mute');
-  btn.textContent = info.muted
+  btn.textContent = info.regionMuted
     ? `Unmute ${info.region} (${fmtInt(regionCount(info.region))})`
     : `Mute ${info.region} (${fmtInt(regionCount(info.region))})`;
-  btn.classList.toggle('accent', info.muted);
+  btn.classList.toggle('accent', info.regionMuted);
+  // SAE block: feature + loading + region in both colour modes, whenever
+  // the neuron has an assignment. The feature-mute button only shows in
+  // SAE mode (region mute stays available in both).
+  const saeBox = $('insp-sae');
+  const featBtn = $('insp-mute-feature');
+  if (info.sae) {
+    saeBox.hidden = false;
+    $('insp-sae-id').textContent = `F${info.sae.featureId}`;
+    $('insp-sae-loading').textContent = fmtLoading(info.sae.loading);
+    $('insp-sae-region').textContent = info.region;
+    $('insp-sae-celltype').textContent = info.sae.labelled
+      ? (info.sae.dominantCellType || info.sae.dominantSuperClass || '—')
+      : 'unlabelled';
+    $('insp-sae-purity').textContent = info.sae.labelled ? fmtPurity(info.sae.purity) : '—';
+    $('insp-sae-note').textContent = info.sae.labelled
+      ? `Dominant ${info.sae.dominantSuperClass || '—'} · weighted purity ${fmtPurity(info.sae.weightedPurity)}${info.sae.contribution != null ? ` · contribution ${fmtNum(info.sae.contribution, 3)}` : ''}`
+      : 'No dominant cell type in Track 5 metadata (unengaged-neuron assignment).';
+    const fcount = fly.featureCounts?.get(info.sae.featureId) || 0;
+    featBtn.hidden = colorMode !== 'sae';
+    featBtn.textContent = info.featureMuted
+      ? `Unmute F${info.sae.featureId} (${fmtInt(fcount)})`
+      : `Mute F${info.sae.featureId} (${fmtInt(fcount)})`;
+    featBtn.classList.toggle('accent', info.featureMuted);
+  } else {
+    saeBox.hidden = true;
+    featBtn.hidden = true;
+  }
+  $('insp-hint').textContent = colorMode === 'sae'
+    ? 'Region mute lesions by anatomy; feature mute lesions by SAE assembly. Both stay active across modes.'
+    : 'Mutes every point in this region.';
 }
 
 function selectNeuron(index) {
@@ -254,8 +370,11 @@ function updateSourceLine() {
       : 'source: neural-twins/reports/l4-run2|l4-run3/metrics.json (not loaded)';
     el.title = el.textContent;
   } else {
+    const saeBit = saePayload
+      ? ` · SAE: ${saePayload.url} · ${fmtInt(saePayload.matched)}/${fmtInt(fly.n)} joined on root_id · colour by ${colorMode === 'sae' ? 'top SAE feature (static)' : 'intensity'}`
+      : ' · SAE: not loaded (anatomical mode only)';
     el.textContent = flyPayload
-      ? `source: ${flyPayload.url} · ${flyPayload.data.frames.length} frames × ${fmtInt(fly.n)} neurons · FlyWire FAFB v783 real xyz/root_id/region/intensity · vertical ×${fly.info.zExaggeration} display`
+      ? `source: ${flyPayload.url} · ${flyPayload.data.frames.length} frames × ${fmtInt(fly.n)} neurons · FlyWire FAFB v783 real xyz/root_id/region/intensity · vertical ×${fly.info.zExaggeration} display${saeBit}`
       : 'source: flybrain/reports/sample-frames.json (not loaded)';
     el.title = el.textContent;
   }
@@ -519,10 +638,25 @@ function initUI() {
     fly.muted.clear();
     buildRegionList();
     refreshInspector();
+    refreshMutedLine();
+  });
+  $('unmute-features').addEventListener('click', () => {
+    fly.clearFeatureMutes();
+    buildFeatureList();
+    refreshInspector();
+    refreshMutedLine();
+  });
+  $('color-mode-toggle').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-color-mode]');
+    if (btn && !btn.disabled) setColorMode(btn.dataset.colorMode);
   });
   $('insp-mute').addEventListener('click', () => {
     const info = fly.neuronInfo();
     if (info) toggleRegion(info.region);
+  });
+  $('insp-mute-feature').addEventListener('click', () => {
+    const info = fly.neuronInfo();
+    if (info?.sae) toggleFeature(info.sae.featureId);
   });
   $('run-toggle').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-run]');
@@ -582,12 +716,26 @@ async function boot() {
   setScene('flybrain');
 
   const flyTask = loadFlybrain()
-    .then((payload) => {
+    .then(async (payload) => {
       setLoading('Building point cloud…');
       flyPayload = payload;
       fly.build(payload);
       arena.setData(payload.data.frames, payload.data.metadata);
       buildRegionList();
+      // SAE companion joins on exact root_id; failure degrades gracefully
+      // (toggle disabled, anatomical mode untouched).
+      try {
+        saePayload = await loadSae(payload.data.subsample.root_ids);
+      } catch {
+        saePayload = null;
+      }
+      if (saePayload && saePayload.matched > 0) {
+        fly.attachSae(saePayload);
+      } else {
+        saePayload = null;
+        $('color-mode-sae').disabled = true;
+        $('color-mode-sae').title = 'SAE features unavailable (sae-features.json did not load or join)';
+      }
       $('scrub').max = String(payload.data.frames.length - 1);
       setFrame(0);
       updateSourceLine();
@@ -630,6 +778,7 @@ async function boot() {
     ready: Boolean(flyPayload),
     setScene,
     setFrame,
+    setColorMode,
     selectNeuron,
     projectNeuron(index) {
       if (!flyPayload) return null;
@@ -646,10 +795,14 @@ async function boot() {
     state() {
       return {
         active,
+        colorMode,
+        saeLoaded: Boolean(saePayload),
+        saeMatched: saePayload?.matched ?? 0,
         frame: frameIndex,
         playing,
         selected: fly.selected,
         muted: [...fly.muted],
+        mutedFeatures: [...fly.mutedFeatures],
         flyLoaded: Boolean(flyPayload),
         twinsLoaded: Boolean(twinRuns),
         run: activeRun,

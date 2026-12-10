@@ -65,6 +65,21 @@ none resolve.
   point to inspect its real `root_id`, region and intensity. Mute a region
   from the inspector or the region list to lesion its points; muted counts
   and currently-spiking muted neurons are shown.
+- Flybrain colour mode (left panel): **Anatomical Regions** (intensity
+  ramp, the default) ↔ **SAE Functional Assemblies**. The SAE mode loads
+  `reports/sae-features.json` (Track 5, `flybrain.track5_sae_features.v1`),
+  joins the 5,000-neuron subsample on exact `root_id`, and colours each
+  point statically by its top SAE feature (muted categorical palette).
+  The legend lists each feature present in the subsample with its count
+  and, from the Track 5 metadata, its dominant cell type / super-class and
+  purity; features with no dominant label (including feature 0, the
+  unengaged majority) are grey and labelled "unlabelled in metadata".
+  Mute works by region in both modes and by SAE feature in SAE mode
+  (legend rows or the inspector's feature button); mutes persist across
+  mode switches. The inspector shows SAE feature + loading + anatomical
+  region in both modes whenever the neuron has an assignment. If the SAE
+  artifact is missing or does not join, the toggle is disabled and the
+  anatomical mode is unaffected.
 - Neural Twins: switch **Run 2 / Run 3**; **Cut Link** fades/crosses the
   bridge arcs and reports the real `cut_link` suite numbers; **Donor-Swap**
   swaps the arc lanes and reports the real donor metrics; **Restore Link**

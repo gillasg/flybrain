@@ -1,0 +1,165 @@
+{
+  "url": "http://127.0.0.1:8899/flybrain/web/",
+  "sae_loaded": true,
+  "webgl": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)"
+  },
+  "initial": {
+    "active": "flybrain",
+    "colorMode": "regions",
+    "saeLoaded": true,
+    "saeMatched": 5000,
+    "frame": 0,
+    "playing": false,
+    "selected": -1,
+    "muted": [],
+    "mutedFeatures": [],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 40,
+      "calls": 1,
+      "triangles": 0,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "busyFrame": {
+    "index": 37,
+    "spikes": 11394,
+    "step": 9500
+  },
+  "preToggleColorF0": [
+    0.48059332370758057,
+    0.4693974256515503,
+    0.44208288192749023
+  ],
+  "regionsVisible": true,
+  "saeState": {
+    "active": "flybrain",
+    "colorMode": "sae",
+    "saeLoaded": true,
+    "saeMatched": 5000,
+    "frame": 37,
+    "playing": false,
+    "selected": -1,
+    "muted": [],
+    "mutedFeatures": [],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 88,
+      "calls": 1,
+      "triangles": 0,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "saeBodyVisible": true,
+  "saeRows": 83,
+  "saeLegendTop": "F0\nunlabelled in metadata\n1,648",
+  "saeColors": {
+    "f0": [
+      0.36,
+      0.39,
+      0.45
+    ],
+    "actual": [
+      0.36000001430511475,
+      0.38999998569488525,
+      0.44999998807907104
+    ],
+    "other": [
+      0.7806280255317688,
+      0.4953719973564148,
+      0.7692177891731262
+    ],
+    "matchesGrey": true
+  },
+  "pickIndex": 5,
+  "inspectorSae": {
+    "root": "720575940627865644",
+    "region": "central",
+    "saeId": "F2009",
+    "loading": "0.0027",
+    "saeRegion": "central",
+    "celltype": "KCab",
+    "purity": "0.594",
+    "info": {
+      "index": 5,
+      "rootId": "720575940627865644",
+      "region": "central",
+      "intensity": 0,
+      "active": false,
+      "frame": 37,
+      "frameStep": 9500,
+      "muted": false,
+      "regionMuted": false,
+      "featureMuted": false,
+      "sae": {
+        "featureId": 2009,
+        "loading": 0.0027,
+        "contribution": 1.8523,
+        "labelled": true,
+        "dominantCellType": "KCab",
+        "dominantSuperClass": "central",
+        "purity": 0.594,
+        "weightedPurity": 0.5389,
+        "monosemanticity": 0.594,
+        "meanActivation": 673.8845,
+        "featureMuted": false
+      }
+    }
+  },
+  "inspectorRegionsMode": {
+    "saeHidden": false,
+    "saeId": "F2009",
+    "loading": "0.0027",
+    "featBtnHidden": true
+  },
+  "muteFeatureSmoke": {
+    "mutedFeatures": [
+      2009
+    ],
+    "line": "muted 727 / 5,000 (1 feature) \u00b7 136 spiking",
+    "rows": 1,
+    "feature2009Count": 727
+  },
+  "muteFeaturePass": true,
+  "inspButtons": {
+    "mute": true,
+    "feat": true
+  },
+  "persistAcrossModes": {
+    "mutedFeatures": [
+      2009
+    ],
+    "regionsRows": 9
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "failedRequestCount": 0,
+  "assertZeroErrors": true,
+  "checks": {
+    "sae_loaded": true,
+    "sae_state_mode": true,
+    "sae_rows_positive": true,
+    "sae_body_visible": true,
+    "sae_f0_grey": true,
+    "inspector_sae_labelled": true,
+    "inspector_sae_loading_numeric": true,
+    "inspector_regions_mode_shows_sae": true,
+    "mute_feature_smoke": true,
+    "zero_errors": true,
+    "insp_buttons_visible": true
+  },
+  "allPass": true
+}

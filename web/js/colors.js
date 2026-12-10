@@ -35,6 +35,47 @@ export function intensityRamp(value) {
   return out;
 }
 
+// ---------- SAE functional assemblies ----------
+// Muted categorical palette for colour-by-top-SAE-feature. Colours are
+// derived deterministically from the feature id (Knuth-hash hue at capped
+// saturation/lightness) so the same feature always gets the same
+// muted colour without storing a 3,584-entry table. Features with no
+// dominant super-class / cell-type label in the Track 5 metadata (the
+// engaged-neuron purity set is empty for them) get a neutral slate grey so
+// they never masquerade as a labelled assembly; the legend and inspector
+// say so explicitly.
+export const SAE_UNLABELLED_RGB = [0.36, 0.39, 0.45];
+
+function hslToRgb(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return [r + m, g + m, b + m];
+}
+
+export function saeFeatureRgb(featureId, labelled = true) {
+  if (!labelled || !Number.isFinite(featureId)) return [...SAE_UNLABELLED_RGB];
+  const id = Math.trunc(featureId);
+  // Knuth multiplicative hash → hue: golden-angle walks cluster badly for
+  // consecutive-ish ids, which is exactly the large-assignment regime here.
+  const hue = ((Math.imul(id + 0x9e37, 2654435761) >>> 0) % 3600) / 10;
+  const sat = 0.34 + ((id * 37) % 10) * 0.018; // 0.34–0.50, muted
+  const lig = 0.54 + ((id * 53) % 10) * 0.014; // 0.54–0.666, muted
+  return hslToRgb(hue, Math.min(0.5, sat), Math.min(0.67, lig));
+}
+
+export function saeFeatureCss(featureId, labelled = true) {
+  const [r, g, b] = saeFeatureRgb(featureId, labelled);
+  return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+}
+
 export function rampCss(value) {
   const [r, g, b] = intensityRamp(value);
   return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;

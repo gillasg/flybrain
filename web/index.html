@@ -51,16 +51,27 @@
   <button type="button" id="cam-front" class="pill" title="Front view">Front</button>
 </div>
 
-<!-- Flybrain: region mute list -->
+<!-- Flybrain: colour mode + region / SAE mute lists -->
 <section class="panel hud left-panel flybrain-only" id="regions-panel">
   <header class="panel-head">
-    <button type="button" class="panel-toggle" aria-expanded="true">Neuron regions <span class="caret">▾</span></button>
+    <button type="button" class="panel-toggle" aria-expanded="true"><span id="left-panel-title">Neuron regions</span> <span class="caret">▾</span></button>
     <span class="head-meta" id="regions-meta">—</span>
   </header>
   <div class="panel-body">
-    <p class="hint">Mute a region to lesion its points in the cloud. Counts are the real 5,000-neuron subsample.</p>
-    <div id="region-list" class="region-list"></div>
-    <button type="button" id="unmute-all" class="pill wide">Restore all regions</button>
+    <div class="seg wide-seg" id="color-mode-toggle" role="group" aria-label="Colour by">
+      <button type="button" data-color-mode="regions" class="on" aria-pressed="true">Anatomical Regions</button>
+      <button type="button" data-color-mode="sae" id="color-mode-sae" aria-pressed="false">SAE Functional Assemblies</button>
+    </div>
+    <div id="regions-body">
+      <p class="hint">Mute a region to lesion its points in the cloud. Counts are the real 5,000-neuron subsample.</p>
+      <div id="region-list" class="region-list"></div>
+      <button type="button" id="unmute-all" class="pill wide">Restore all regions</button>
+    </div>
+    <div id="sae-body" hidden>
+      <div id="sae-list" class="region-list"></div>
+      <button type="button" id="unmute-features" class="pill wide">Restore all features</button>
+      <p class="hint" id="sae-note">Grey = no dominant cell-type label in Track 5 metadata (feature 0 is the unengaged majority). Colour is static per neuron in this mode; intensity still shows in the inspector.</p>
+    </div>
     <p class="muted-line mono" id="muted-line">muted 0 / 5,000</p>
   </div>
 </section>
@@ -84,7 +95,18 @@
         <dt>Frame</dt><dd id="insp-frame">—</dd>
       </dl>
       <div class="bar"><i id="insp-bar"></i></div>
+      <div id="insp-sae" hidden>
+        <div class="section-label">SAE feature <span class="mono" id="insp-sae-id">—</span></div>
+        <dl class="facts">
+          <dt>Loading</dt><dd id="insp-sae-loading">—</dd>
+          <dt>Region</dt><dd id="insp-sae-region">—</dd>
+          <dt>Cell type</dt><dd id="insp-sae-celltype">—</dd>
+          <dt>Purity</dt><dd id="insp-sae-purity">—</dd>
+        </dl>
+        <p class="hint" id="insp-sae-note"></p>
+      </div>
       <button type="button" id="insp-mute" class="pill wide danger">Mute region</button>
+      <button type="button" id="insp-mute-feature" class="pill wide danger" hidden>Mute feature</button>
       <p class="hint" id="insp-hint">Mutes every point in this region.</p>
     </div>
   </div>
