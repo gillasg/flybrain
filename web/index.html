@@ -26,6 +26,8 @@
   <nav class="scenes" id="scenes" aria-label="Scenes">
     <button type="button" data-scene="flybrain" class="on" aria-pressed="true">Flybrain <span>(139k Connectome)</span></button>
     <button type="button" data-scene="twins" aria-pressed="false">Neural Twins <span>(Wiretap)</span></button>
+    <button type="button" data-scene="loop" aria-pressed="false">LoopScope <span>(Looped 3B)</span></button>
+    <button type="button" data-scene="slm" aria-pressed="false">Continuous-SLM <span>(10 Hz)</span></button>
   </nav>
 </header>
 
@@ -151,6 +153,120 @@
   </div>
 </section>
 
+<!-- LoopScope: modes + prompt picker -->
+<section class="panel hud left-panel loop-only" id="loop-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Loop trajectory <span class="caret">▾</span></button>
+    <span class="head-meta" id="loop-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <p class="hint">44 visits (22 layers × 2 loops). Loop 3 is the collapse extension. Radius + colour = real mean residual norm; node brightness = this prompt's logit-lens correct probability. Ghost paths are real per-visit distances, display-scaled.</p>
+    <div class="toggle-stack" id="loop-toggles">
+      <button type="button" class="pill wide toggle" id="loop-disco" aria-pressed="false">DiscoLoop cure <span class="tstate">off</span></button>
+      <button type="button" class="pill wide toggle" id="loop-steer" aria-pressed="false">Layer-19 steering <span class="tstate">off</span></button>
+      <button type="button" class="pill wide toggle" id="loop-heal" aria-pressed="false">Self-healing view <span class="tstate">off</span></button>
+    </div>
+    <div class="section-label">24 real prompts <span class="mono" id="loop-prompt-count">—</span></div>
+    <div id="loop-prompt-list" class="region-list prompt-list"></div>
+  </div>
+</section>
+
+<!-- LoopScope: readouts -->
+<section class="panel hud right-panel loop-only" id="loop-readout">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Visit readout <span class="caret">▾</span></button>
+    <span class="head-meta" id="loop-run-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <div class="kicker" id="loop-prompt-kicker">—</div>
+    <p class="prompt-line" id="loop-prompt-text">—</p>
+    <dl class="facts">
+      <dt>Boundary lens</dt><dd id="loop-boundary">—</dd>
+      <dt>Final lens</dt><dd id="loop-final">—</dd>
+      <dt>Visit</dt><dd id="loop-visit-line">—</dd>
+      <dt>Residual ‖h‖</dt><dd id="loop-norm">—</dd>
+    </dl>
+    <div class="section-label">Logit-lens top-5 <span class="mono" id="loop-visit-meta">—</span></div>
+    <div id="loop-top5" class="top5"></div>
+    <div class="section-label">Interventions (real, hard-24)</div>
+    <div class="table-wrap">
+      <table class="metrics-table" id="loop-metrics">
+        <thead><tr><th>probe</th><th>stock</th><th>intervention</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="section-label">Top differential neurons</div>
+    <div class="table-wrap">
+      <table class="metrics-table" id="loop-neurons">
+        <thead><tr><th>neuron</th><th>flip z</th><th>L1 → L2</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint caveat" id="loop-caveat">—</p>
+  </div>
+</section>
+
+<!-- Continuous-SLM: episode picker -->
+<section class="panel hud left-panel slm-only" id="slm-panel">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Replay episodes <span class="caret">▾</span></button>
+    <span class="head-meta" id="slm-episode-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <p class="hint">32 real replay episodes (17 pivot / 15 control), 10 Hz world stream. Pick one to rebuild both lanes from its recorded ticks.</p>
+    <div id="slm-episode-list" class="region-list episode-list"></div>
+    <div class="section-label">Fact colours</div>
+    <div id="slm-fact-legend" class="arc-legend"></div>
+  </div>
+</section>
+
+<!-- Continuous-SLM: readouts -->
+<section class="panel hud right-panel slm-only" id="slm-readout">
+  <header class="panel-head">
+    <button type="button" class="panel-toggle" aria-expanded="true">Duplex readout <span class="caret">▾</span></button>
+    <span class="head-meta" id="slm-meta">—</span>
+  </header>
+  <div class="panel-body">
+    <div class="lane-cards">
+      <div class="lane-card">
+        <div class="lc-kicker">STREAMING</div>
+        <div class="lc-big mono" id="slm-stream-acc">—</div>
+        <div class="lc-sub mono" id="slm-stream-sub">—</div>
+      </div>
+      <div class="lane-card">
+        <div class="lc-kicker">POLLING</div>
+        <div class="lc-big mono" id="slm-poll-acc">—</div>
+        <div class="lc-sub mono" id="slm-poll-sub">—</div>
+      </div>
+    </div>
+    <dl class="facts">
+      <dt>Internal pivot latency</dt><dd id="slm-latency-int">—</dd>
+      <dt>Emitted pivot latency</dt><dd id="slm-latency-emit">—</dd>
+      <dt>Poll first-knows</dt><dd id="slm-poll-latency">—</dd>
+    </dl>
+    <div class="section-label">Brain monitor · linear probes</div>
+    <div class="gauge-row">
+      <span class="gl">current_fact</span>
+      <div class="gauge"><i id="slm-gauge-current"></i></div>
+      <span class="gv mono" id="slm-probe-current">—</span>
+    </div>
+    <div class="gauge-row">
+      <span class="gl">pivot_happened</span>
+      <div class="gauge"><i id="slm-gauge-pivot"></i></div>
+      <span class="gv mono" id="slm-probe-pivot">—</span>
+    </div>
+    <p class="hint" id="slm-probe-note">—</p>
+    <div class="section-label">Live tick <span class="mono" id="slm-tick-meta">—</span></div>
+    <dl class="facts">
+      <dt>Streaming fact</dt><dd id="slm-live-choice">—</dd>
+      <dt>Poll knows</dt><dd id="slm-live-poll">—</dd>
+      <dt>Greedy word</dt><dd id="slm-live-word">—</dd>
+      <dt>Head</dt><dd id="slm-live-head">—</dd>
+    </dl>
+    <p class="hint caveat" id="slm-caveat">—</p>
+  </div>
+</section>
+
 <!-- bottom dock -->
 <footer class="dock hud" id="dock">
   <div class="dock-row" id="flybrain-dock">
@@ -166,6 +282,16 @@
     <button type="button" id="cut-link" class="pill">Cut Link</button>
     <button type="button" id="donor-swap" class="pill">Donor-Swap</button>
     <button type="button" id="restore-link" class="pill accent">Restore Link</button>
+  </div>
+  <div class="dock-row" id="loop-dock" hidden>
+    <button type="button" id="loop-play" class="icon-btn" aria-label="Play visits" title="Play visits (Space)">▶</button>
+    <input type="range" id="loop-scrub" min="0" max="65" value="0" step="1" aria-label="Visit timeline">
+    <div class="mono frame-readout" id="loop-dock-readout">—</div>
+  </div>
+  <div class="dock-row" id="slm-dock" hidden>
+    <button type="button" id="slm-play" class="icon-btn" aria-label="Play ticks" title="Play ticks (Space)">▶</button>
+    <input type="range" id="slm-scrub" min="0" max="20" value="0" step="1" aria-label="Tick timeline">
+    <div class="mono frame-readout" id="slm-dock-readout">—</div>
   </div>
   <div class="source-line" id="source-line">—</div>
 </footer>
@@ -184,7 +310,7 @@
   <button type="button" id="retry" class="pill">Retry</button>
 </div>
 
-<p class="keys-hint">1 / 2 scenes · Space play · R reset · drag orbit · scroll zoom</p>
+<p class="keys-hint">1–4 scenes · Space play · R reset · drag orbit · scroll zoom</p>
 
 <script type="module" src="js/app.js"></script>
 </body>

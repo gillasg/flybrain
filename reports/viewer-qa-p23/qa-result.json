@@ -1,0 +1,205 @@
+{
+  "url": "http://127.0.0.1:8901/flybrain/web/",
+  "webgl": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "sceneButtons": 4,
+  "initial": {
+    "active": "flybrain",
+    "colorMode": "regions",
+    "saeLoaded": true,
+    "saeMatched": 5000,
+    "frame": 0,
+    "playing": false,
+    "selected": -1,
+    "muted": [],
+    "mutedFeatures": [],
+    "flyLoaded": true,
+    "twinsLoaded": true,
+    "loopLoaded": true,
+    "slmLoaded": true,
+    "loopPrompt": 0,
+    "loopVisit": 0,
+    "loopDisco": false,
+    "loopSteer": false,
+    "loopHeal": false,
+    "slmSeed": 500012,
+    "slmTick": 0,
+    "run": "run3",
+    "bridge": "link",
+    "renderer": {
+      "frame": 38,
+      "calls": 1,
+      "triangles": 0,
+      "points": 5000,
+      "lines": 0
+    }
+  },
+  "flybrain": {
+    "frame": "frame 01/38 \u00b7 step 250 \u00b7 0.9s sim \u00b7 10,717 spikes \u00b7 7.7% active",
+    "regions": 9,
+    "state": "flybrain"
+  },
+  "twins": {
+    "rows": 12,
+    "state": "twins"
+  },
+  "loopInitial": {
+    "state": {
+      "active": "loop",
+      "colorMode": "regions",
+      "saeLoaded": true,
+      "saeMatched": 5000,
+      "frame": 0,
+      "playing": false,
+      "selected": -1,
+      "muted": [],
+      "mutedFeatures": [],
+      "flyLoaded": true,
+      "twinsLoaded": true,
+      "loopLoaded": true,
+      "slmLoaded": true,
+      "loopPrompt": 0,
+      "loopVisit": 0,
+      "loopDisco": false,
+      "loopSteer": false,
+      "loopHeal": false,
+      "slmSeed": 500012,
+      "slmTick": 0,
+      "run": "run3",
+      "bridge": "link",
+      "renderer": {
+        "frame": 112,
+        "calls": 75,
+        "triangles": 148,
+        "points": 0,
+        "lines": 65
+      }
+    },
+    "prompts": 24,
+    "top5": 5,
+    "nodes": 66,
+    "normRows": 6,
+    "metricRows": 5,
+    "boundary": "0.0069 \u00b7 top-1",
+    "final": "0.9556 \u00b7 top-1",
+    "prompt": "ari-000 \u00b7 arithmetic"
+  },
+  "loopDisco": {
+    "disco": true,
+    "pressed": "true",
+    "label": "DiscoLoop cure on"
+  },
+  "loopSteer": {
+    "steer": true,
+    "pressed": "true",
+    "steerVisible": true
+  },
+  "loopHeal": {
+    "heal": true,
+    "visible": true
+  },
+  "loopScrub": {
+    "prompt": "log-036 \u00b7 logic \u00b7 hard-24",
+    "visit": "v46/66 \u00b7 Loop-3 extension (not lens-captured)",
+    "norm": "228",
+    "dock": "visit 46/66 \u00b7 Loop-3 extension \u00b7 residual \u2016h\u2016 228",
+    "top5": 0,
+    "caveat": "\u03b20.35 and DiscoLoop \u03b1 were selected in-sample on the same prompt set \u00b7 Loop 4 is uncured by every intervention \u00b7 top-12 neuron steering is a causal null (0.00\u20130.03 answers changed) \u00b7 n=24 hard / 29 flip prompts. Helix layout and the DiscoLoop radius rescale are schematic; every number shown is measured."
+  },
+  "slmInitial": {
+    "state": {
+      "active": "slm",
+      "colorMode": "regions",
+      "saeLoaded": true,
+      "saeMatched": 5000,
+      "frame": 0,
+      "playing": false,
+      "selected": -1,
+      "muted": [],
+      "mutedFeatures": [],
+      "flyLoaded": true,
+      "twinsLoaded": true,
+      "loopLoaded": true,
+      "slmLoaded": true,
+      "loopPrompt": 10,
+      "loopVisit": 45,
+      "loopDisco": false,
+      "loopSteer": false,
+      "loopHeal": false,
+      "slmSeed": 500012,
+      "slmTick": 0,
+      "run": "run3",
+      "bridge": "link",
+      "renderer": {
+        "frame": 315,
+        "calls": 75,
+        "triangles": 160,
+        "points": 0,
+        "lines": 49
+      }
+    },
+    "episodes": 32,
+    "streamAcc": "110/110",
+    "pollAcc": "62/110",
+    "latencyInt": "0.36 ticks (max 1)",
+    "latencyEmit": "3.6 ticks (median 3)",
+    "probeCurrent": "97.2%",
+    "probePivot": "95.6%",
+    "scrubMax": "20",
+    "note": "pivot_happened crosses at the announce tick in 26/26 pivot episodes (latency 0); mean lead 3.81 ticks before the emitted slot.",
+    "caveat": "Head-only arm (LoRA not fired: restored val macro-F1 1.0000 \u2265 0.85) \u00b7 fixed utterance template (free-greedy agreement 0.9942) \u00b7 SAE #7850 AUC 0.326 \u2014 weak and off-distribution; linear probes are the credible monitor. Probe track shows the reported crossing (binary), not a per-tick activation trace."
+  },
+  "slmSlotStale": {
+    "tick": 8,
+    "poll": "west \u00b7 \u2717 stale",
+    "choice": "north",
+    "dock": "tick 08/20 @10Hz \u00b7 token \u00b7 north \u00b7 fact slot \u00b7 poll \u2717 stale"
+  },
+  "slmSlotKnown": {
+    "tick": 16,
+    "poll": "north \u00b7 \u2713",
+    "dock": "tick 16/20 @10Hz \u00b7 token \u00b7 north \u00b7 fact slot \u00b7 poll \u2713"
+  },
+  "slmEpisodeSwitch": {
+    "seed": 500001,
+    "ticks": 18,
+    "scrubMax": "18",
+    "meta": "seed 500001 \u00b7 pivot t15",
+    "beads": 19
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "failedRequestCount": 0,
+  "assertZeroErrors": true,
+  "checks": {
+    "four_scenes": true,
+    "flybrain_unchanged": true,
+    "twins_unchanged": true,
+    "loop_loaded": true,
+    "loop_66_nodes": true,
+    "loop_24_prompts": true,
+    "loop_top5_rows": true,
+    "loop_tables": true,
+    "loop_disco_toggle": true,
+    "loop_steer_visible": true,
+    "loop_heal_visible": true,
+    "loop_scrub_loop3": true,
+    "loop_caveat": true,
+    "slm_loaded": true,
+    "slm_default_episode": true,
+    "slm_32_episodes": true,
+    "slm_headline_numbers": true,
+    "slm_latencies": true,
+    "slm_probes": true,
+    "slm_caveat": true,
+    "slm_stale_poll": true,
+    "slm_poll_knows": true,
+    "slm_episode_switch": true,
+    "zero_errors": true
+  },
+  "allPass": true
+}

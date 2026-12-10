@@ -13,6 +13,32 @@ const SAE_PATHS = [
   'data/sae-features.json',
 ];
 
+const LOOP_PATHS = {
+  frames: [
+    '../../loopscope/reports/loopscope-frames-p23.json',
+    '../reports/loopscope/loopscope-frames-p23.json',
+    'data/loopscope-frames-p23.json',
+  ],
+  metrics: [
+    '../../loopscope/reports/phase23-metrics.json',
+    '../reports/loopscope/phase23-metrics.json',
+    'data/phase23-metrics.json',
+  ],
+};
+
+const SLM_PATHS = {
+  replay: [
+    '../../continuous-slm/reports/replay-phase2.json',
+    '../reports/continuous-slm/replay-phase2.json',
+    'data/replay-phase2.json',
+  ],
+  metrics: [
+    '../../continuous-slm/reports/metrics-phase2.json',
+    '../reports/continuous-slm/metrics-phase2.json',
+    'data/metrics-phase2.json',
+  ],
+};
+
 const TWIN_PATHS = {
   run2: [
     '../../neural-twins/reports/l4-run2/metrics.json',
@@ -150,6 +176,53 @@ export async function loadSae(viewerRootIds) {
     matched,
     perNeuron,
     featureById,
+  };
+}
+
+// LoopScope Phases 2-3 (24 prompts × 44 visits + full metrics) and the
+// Continuous-SLM phase-2 replay/metrics. Both are validated shape-first so a
+// wrong file never renders as silent nonsense. The scene degrades to a
+// readable panel message when the artifacts are missing.
+export async function loadLoopscope() {
+  const [frameSrc, metricSrc] = await Promise.all([
+    fetchFirst(LOOP_PATHS.frames),
+    fetchFirst(LOOP_PATHS.metrics),
+  ]);
+  const frames = JSON.parse(frameSrc.text);
+  const metrics = JSON.parse(metricSrc.text);
+  if (!frames || !Array.isArray(frames.prompts) || !frames.prompts.length
+    || !Array.isArray(frames.prompts[0]?.visits) || frames.prompts[0].visits.length !== 44) {
+    throw new Error(`${frameSrc.url} is not a LoopScope phases-2/3 frames artifact`);
+  }
+  if (!metrics?.loop3_diagnosis?.aggregate?.per_layer_mean_resid_norm
+    || !metrics?.neuron_discovery || !metrics?.self_healing) {
+    throw new Error(`${metricSrc.url} is not a LoopScope phases-2/3 metrics artifact`);
+  }
+  return {
+    frames,
+    metrics,
+    urls: { frames: frameSrc.url, metrics: metricSrc.url },
+  };
+}
+
+export async function loadSlm() {
+  const [replaySrc, metricSrc] = await Promise.all([
+    fetchFirst(SLM_PATHS.replay),
+    fetchFirst(SLM_PATHS.metrics),
+  ]);
+  const replay = JSON.parse(replaySrc.text);
+  const metrics = JSON.parse(metricSrc.text);
+  if (!replay || !Array.isArray(replay.pivot_episodes) || !replay.pivot_episodes.length) {
+    throw new Error(`${replaySrc.url} is not a Continuous-SLM phase-2 replay artifact`);
+  }
+  if (!metrics?.pivot_benchmark || !metrics?.pivot_supervised_polling
+    || !metrics?.brain_monitor?.linear_probes) {
+    throw new Error(`${metricSrc.url} is not a Continuous-SLM phase-2 metrics artifact`);
+  }
+  return {
+    replay,
+    metrics,
+    urls: { replay: replaySrc.url, metrics: metricSrc.url },
   };
 }
 
