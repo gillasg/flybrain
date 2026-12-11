@@ -1,0 +1,124 @@
+{
+ "url": "http://127.0.0.1:8902/flybrain/web/",
+ "frontier": {
+  "halt": null
+ },
+ "webgl": {
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"
+ },
+ "sceneButtons": 5,
+ "keys": {
+  "twins": "twins",
+  "loop": "loop",
+  "loop5": "loop5",
+  "slm": "slm",
+  "flybrain": "flybrain"
+ },
+ "buttons": {
+  "flybrain": "flybrain",
+  "twins": "twins",
+  "loop": "loop",
+  "loop5": "loop5",
+  "slm": "slm"
+ },
+ "flybrain": {
+  "regions": 9
+ },
+ "twins": "\n        metricRun 3Run 5\n        Twin A modelQwen3-4BQwen3.5-2BTwin B modelgemma-3-4b-itgemma-4-E4B-itTwin B layers3442Bridge params4,796,4204,402,180Routed layers21, 2715, 19Train \u0394margin (last 50)15.65616.333Suite 4 \u0394margin link2.53416.904Donor \u0394 (link\u2212donor)2.53416.904Probe mean / last83.3% / 83.3%83.3% / 100.0%Decodable ratio75.0%75.0%Recovery link (post)87.5%100.0%Donor-swap \u0394margin23.64513.338\n      ",
+ "loop": {
+  "nodes": 66,
+  "prompts": 24,
+  "phase4": true
+ },
+ "slm": {
+  "episodes": 26
+ },
+ "frontierScreen": {
+  "state": {
+   "active": "loop5",
+   "colorMode": "regions",
+   "saeLoaded": true,
+   "saeMatched": 5000,
+   "frame": 0,
+   "playing": false,
+   "selected": -1,
+   "muted": [],
+   "mutedFeatures": [],
+   "flyLoaded": true,
+   "twinsLoaded": true,
+   "loopLoaded": true,
+   "slmLoaded": true,
+   "loopPrompt": 0,
+   "loopVisit": 16,
+   "loopDisco": false,
+   "loopSteer": false,
+   "loopHeal": false,
+   "loopLens": false,
+   "loopPhase4": true,
+   "frontierLoaded": true,
+   "frontierPolicy": "H2",
+   "frontierTau": 1,
+   "frontierRow": null,
+   "frontierWall": 19,
+   "slmKey": "fact_update:900000",
+   "slmSeed": 900000,
+   "slmCategory": "fact_update",
+   "slmTick": 0,
+   "run": "run5",
+   "bridge": "link",
+   "renderer": {
+    "frame": 232,
+    "calls": 155,
+    "triangles": 128,
+    "points": 0,
+    "lines": 100
+   }
+  },
+  "meta": "19 conditions \u00b7 n=100",
+  "wallRows": 19,
+  "wallText": "\n        conditioncontains95% CI\n        stock 1 loop22%\u2014stock 2 loops78%\u2014LRA3 b078% +0\u2014LRA3 b0.2578% +0\u2014LRA3 b0.578% +0\u2014LRA3 b0.7578% +0\u2014LRA3 b1.0 (=stock 3)0% \u221278\u2014DR3 g0.255% \u221273\u2014DR3 g0.51% \u221277\u2014DR3 g0.758% \u221270\u2014DR4 g0.556% \u221222\u2014DR4 g0.7575% \u22123\u2014PLB3 r0.577% \u22121\u2014PLB3 r0.7578% +0\u2014PLB3 r0.978% +0\u2014PLB3 r1.078% +0\u2014PLB4 r0.577% \u22121\u2014PLB4 r0.7578% +0\u2014PLB4 r1.078% +0\u2014\n      ",
+  "haltText": "\n        policycontainswall\n        \n      ",
+  "caveat": "The loop-count wall was NOT broken: on the selection set every anchoring setting that avoids the collapse reproduces the stock loop-2 answer exactly, at 3-4 loops of compute. Entry damping (damped recurrence) is strictly worse than the layer-wise anchoring; it partially breaks the collapse (0.56-0.75 at loop 4) but never reaches loop 2. Task B (adaptive per-token halting) has no measured numbers: the held-out decode runs were cut by the CU cap. No speed or accuracy claim is made. Compute: 354.15 -> 345.90 = 8.25 CU against a hard cap of 8.0, i.e. 0.25 CU over, spent mostly on sessions that produced no science output.",
+  "dock": "H2 \u00b7 no threshold rows",
+  "stat": "held-out n=100",
+  "source": "source: ../../loopscope/reports/phase5-frontier-frames.json \u00b7 ../../loopscope/reports/phase5-metrics.json \u00b7 preregistered selection on the Phase 1-3 set, held-out 100 evaluated once \u00b7 wall bars + CIs, halting sweep, measured wall clock",
+  "legend": "stock loop 2 referenceloop-3 variants / haltingloop-4 variantsbars = held-out contains + 95% CI \u00b7 scatter = measured wall clockloop 3 beats loop 2 NO \u00b7 loop 4 NO \u00b7 stock loop 2 NaN",
+  "dockShown": true,
+  "wallBars": 19
+ },
+ "controls": {
+  "h3": {
+   "policy": "H3",
+   "dock": "H3 \u00b7 no threshold rows"
+  },
+  "tau": "H3 \u00b7 no threshold rows"
+ },
+ "console_errors": [],
+ "page_errors": [],
+ "failed_requests": [],
+ "checks": {
+  "five_scenes_listed": true,
+  "keys_1_5": true,
+  "buttons_all_scenes": true,
+  "flybrain_renders": true,
+  "twins_renders": true,
+  "loop_phase4_intact": true,
+  "slm_renders": true,
+  "frontier_loaded": true,
+  "frontier_wall_rows": true,
+  "frontier_wall_bars": true,
+  "frontier_stock2_value": true,
+  "frontier_collapse_value": true,
+  "frontier_dock_visible": true,
+  "frontier_stat_line": true,
+  "frontier_source_line": true,
+  "frontier_caveat": true,
+  "frontier_legend_wall": true,
+  "frontier_no_halt_claim": true,
+  "controls_survive_empty_sweep": true,
+  "no_console_errors": true,
+  "no_page_errors": true,
+  "no_failed_requests": true
+ },
+ "passed": true
+}

@@ -188,14 +188,19 @@ body.scene-twins .flybrain-only{display:none!important}
 body.scene-twins #flybrain-dock{display:none!important}
 body.scene-twins #twins-dock{display:flex!important}
 body.scene-loop #flybrain-dock,
-body.scene-slm #flybrain-dock{display:none!important}
-.loop-only,.slm-only{display:none!important}
+body.scene-slm #flybrain-dock,
+body.scene-loop5 #flybrain-dock{display:none!important}
+.loop-only,.slm-only,.loop5-only{display:none!important}
 body.scene-loop .loop-only,
-body.scene-slm .slm-only{display:flex!important}
+body.scene-slm .slm-only,
+body.scene-loop5 .loop5-only{display:flex!important}
 body.scene-loop .flybrain-only,
 body.scene-loop .twins-only,
 body.scene-slm .flybrain-only,
-body.scene-slm .twins-only{display:none!important}
+body.scene-slm .twins-only,
+body.scene-loop5 .flybrain-only,
+body.scene-loop5 .twins-only{display:none!important}
+body.scene-loop5 #p5-dock{display:flex!important}
 
 /* ---------- LoopScope ---------- */
 #loop-panel{top:96px;width:250px;max-height:calc(100% - 210px)}
@@ -289,3 +294,9 @@ body.scene-slm .twins-only{display:none!important}
   .cams{display:none}
   .source-line{display:none}
 }
+
+/* ---------- LoopScope Phase 5 frontier ---------- */
+#p5-readout{top:96px;width:336px;max-height:calc(100% - 200px)}
+#p5-readout .panel-body{overflow-y:auto}
+#p5-dock .seg button{padding:3px 9px;font-size:10.5px}
+#p5-readout .metrics-table td:first-child{white-space:normal}

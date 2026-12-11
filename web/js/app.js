@@ -3,12 +3,13 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadFlybrain, loadSae, loadTwins, loadLoopscope, loadSlm, fmtInt, fmtNum, fmtPct } from './data.js';
+import { loadFlybrain, loadSae, loadTwins, loadLoopscope, loadFrontier, loadSlm, fmtInt, fmtNum, fmtPct } from './data.js';
 import { saeFeatureCss } from './colors.js';
 import { FlybrainScene } from './flybrain-scene.js';
 import { TwinsScene } from './twins-scene.js';
 import { LoopscopeScene } from './loopscope-scene.js';
 import { SlmScene } from './slm-scene.js';
+import { FrontierScene } from './frontier-scene.js';
 import { ArenaInset } from './arena.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +40,7 @@ const fly = new FlybrainScene();
 const twins = new TwinsScene();
 const loop = new LoopscopeScene();
 const slm = new SlmScene();
+const frontier = new FrontierScene();
 const arena = new ArenaInset($('arena-canvas'), $('arena-stats'), $('sens-bars'), $('arena-episode'));
 
 let active = 'flybrain';
@@ -49,6 +51,7 @@ let twinRuns = null;
 let twinUrls = {};
 let activeRun = 'run3';
 let loopPayload = null;
+let frontierPayload = null;
 let slmPayload = null;
 let loopPromptIndex = 0;
 let loopVisit = 0;
@@ -71,6 +74,7 @@ let tween = null;
 function sceneObject() {
   if (active === 'twins') return twins;
   if (active === 'loop') return loop;
+  if (active === 'loop5') return frontier;
   if (active === 'slm') return slm;
   return fly;
 }
@@ -121,6 +125,7 @@ function setScene(name) {
   document.body.classList.toggle('scene-flybrain', name === 'flybrain');
   document.body.classList.toggle('scene-twins', name === 'twins');
   document.body.classList.toggle('scene-loop', name === 'loop');
+  document.body.classList.toggle('scene-loop5', name === 'loop5');
   document.body.classList.toggle('scene-slm', name === 'slm');
   for (const btn of $('scenes').querySelectorAll('button')) {
     const on = btn.dataset.scene === name;
@@ -130,6 +135,7 @@ function setScene(name) {
   $('flybrain-dock').hidden = name !== 'flybrain';
   $('twins-dock').hidden = name !== 'twins';
   $('loop-dock').hidden = name !== 'loop';
+  $('p5-dock').hidden = name !== 'loop5';
   $('slm-dock').hidden = name !== 'slm';
   const obj = sceneObject();
   configureControls(obj);
@@ -142,6 +148,7 @@ function setScene(name) {
   updateSceneLegend();
   if (name === 'flybrain') refreshInspector();
   if (name === 'loop') refreshLoopReadout();
+  if (name === 'loop5') refreshFrontierReadout();
   if (name === 'slm') refreshSlmReadout();
 }
 
@@ -486,6 +493,15 @@ function updateSceneLegend() {
     if (l3) {
       items.push(`<span class="sl">Loop 3 held-out <span class="num">${(l3.stock3 * 100).toFixed(0)}%</span> → DiscoLoop <span class="num">${(l3.disco * 100).toFixed(0)}%</span> · stock Loop 2 <span class="num">${(l3.stock2 * 100).toFixed(0)}%</span></span>`);
     }
+  } else if (active === 'loop5') {
+    const n = frontier.notes;
+    items.push(legendItem('amber', 'stock loop 2 reference'));
+    items.push(legendItem('teal', 'loop-3 variants / halting'));
+    items.push(legendItem('blue', 'loop-4 variants'));
+    items.push(legendText('bars = held-out contains + 95% CI · scatter = measured wall clock'));
+    if (n?.verdict) {
+      items.push(`<span class="sl">loop 3 beats loop 2 <span class="num">${n.verdict.any_loop3_beats_loop2 ? 'YES' : 'NO'}</span> · loop 4 <span class="num">${n.verdict.any_loop4_beats_loop2 ? 'YES' : 'NO'}</span> · stock loop 2 <span class="num">${Number(n.verdict.loop2_reference).toFixed(2)}</span></span>`);
+    }
   } else if (active === 'slm') {
     items.push(legendItem('blue', 'EVENT = incoming tokens'));
     items.push(legendItem('teal', 'GEN = emissions'));
@@ -507,13 +523,15 @@ function updateSceneLegend() {
 }
 
 function updateStatus() {
-  const labels = { flybrain: 'Flybrain', twins: 'Neural Twins', loop: 'LoopScope', slm: 'Continuous-SLM' };
+  const labels = { flybrain: 'Flybrain', twins: 'Neural Twins', loop: 'LoopScope', loop5: 'LoopScope P5', slm: 'Continuous-SLM' };
   $('stat-scene').textContent = labels[active] || '—';
   if (active === 'twins') {
     const n = twins.notes;
     $('stat-frame').textContent = n ? `${RUN_LABEL[activeRun] || '—'} · ${n.layersA}+${n.layersB}L` : '—';
   } else if (active === 'loop') {
     $('stat-frame').textContent = loopPayload ? `${loopVisit + 1} / 66 visits` : '—';
+  } else if (active === 'loop5') {
+    $('stat-frame').textContent = frontierPayload ? 'held-out n=100' : '—';
   } else if (active === 'slm') {
     $('stat-frame').textContent = slmPayload ? `tick ${slmTick} / ${slm.maxTick}` : '—';
   } else if (flyPayload) {
@@ -533,6 +551,11 @@ function updateSourceLine() {
     el.textContent = loopPayload
       ? `source: ${loopPayload.urls.frames} · ${loopPayload.urls.metrics}${loopPayload.urls.phase4 ? ` · ${loopPayload.urls.phase4}` : ''} · helix layout schematic; radius/colour = real mean residual norm (3 loops × 22 layers) · Phase-4 decode spokes = per-visit logit-lens vs Patchscope top-1`
       : 'source: loopscope/reports/loopscope-frames-p23.json + phase23-metrics.json + phase4-metrics.json (not loaded)';
+    el.title = el.textContent;
+  } else if (active === 'loop5') {
+    el.textContent = frontierPayload
+      ? `source: ${frontierPayload.urls.frames}${frontierPayload.urls.metrics ? ` · ${frontierPayload.urls.metrics}` : ''} · preregistered selection on the Phase 1-3 set, held-out 100 evaluated once · wall bars + CIs, halting sweep, measured wall clock`
+      : 'source: loopscope/reports/phase5-frontier-frames.json + phase5-metrics.json (not loaded)';
     el.title = el.textContent;
   } else if (active === 'slm') {
     el.textContent = slmPayload
@@ -1294,6 +1317,22 @@ function initUI() {
     setLoopPlaying(false);
     setLoopVisit(Number(e.target.value));
   });
+  $('p5-policy').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-policy]');
+    if (!btn) return;
+    for (const b of $('p5-policy').querySelectorAll('button')) {
+      const on = b === btn;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    frontier.setPolicy(btn.dataset.policy);
+    frontier.setTauIndex(Number($('p5-tau').value));
+    refreshFrontierReadout();
+  });
+  $('p5-tau').addEventListener('input', (e) => {
+    frontier.setTauIndex(Number(e.target.value));
+    refreshFrontierReadout();
+  });
   $('slm-play').addEventListener('click', toggleSlmPlay);
   $('slm-scrub').addEventListener('input', (e) => {
     setSlmPlaying(false);
@@ -1332,6 +1371,7 @@ function initUI() {
     else if (e.key === '2') setScene('twins');
     else if (e.key === '3') setScene('loop');
     else if (e.key === '4') setScene('slm');
+    else if (e.key === '5') setScene('loop5');
     else if (e.key.toLowerCase() === 'r') {
       applyView(sceneObject().views.reset);
     } else if (e.key === 'Escape' && active === 'flybrain') {
@@ -1345,6 +1385,58 @@ function initUI() {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     if (flyPayload) arena.update(frameIndex);
   });
+}
+
+// ---------- LoopScope Phase 5 frontier readout ----------
+function refreshFrontierReadout() {
+  const el = $('p5-wall');
+  if (!el) return;
+  const frames = frontierPayload?.frames;
+  const body = el.querySelector('tbody');
+  const haltBody = $('p5-halt').querySelector('tbody');
+  body.innerHTML = '';
+  haltBody.innerHTML = '';
+  if (!frames) {
+    $('p5-meta').textContent = 'no data';
+    $('p5-halt-meta').textContent = '—';
+    return;
+  }
+  const loop2 = Number(frames.loop2);
+  for (const c of frames.wall) {
+    const ci = c.ci95 ? `${(c.ci95[0] * 100).toFixed(0)}..${(c.ci95[1] * 100).toFixed(0)}` : '—';
+    const diff = Number.isFinite(loop2) ? (c.contains - loop2) : null;
+    const mark = Number.isFinite(diff) && c.family !== 'reference'
+      ? ` <span class="mono" style="color:${diff > 0 ? '#a9d3bd' : '#c98f84'}">${diff >= 0 ? '+' : '−'}${Math.abs(diff * 100).toFixed(0)}</span>`
+      : '';
+    body.insertAdjacentHTML('beforeend',
+      `<tr><td>${c.label}</td><td class="mono">${(c.contains * 100).toFixed(0)}%${mark}</td><td class="mono">${ci}</td></tr>`);
+  }
+  const held = frames.halt?.heldout || {};
+  const rows = [['stock 1 loop', held.stock1], ['stock 2 loops', held.stock2]];
+  for (const [k, v] of Object.entries(held)) {
+    if (!k.startsWith('held_')) continue;
+    rows.push([k.replace('held_', '').replace('_', ' τ='), v]);
+  }
+  for (const [label, v] of rows) {
+    if (!v) continue;
+    haltBody.insertAdjacentHTML('beforeend',
+      `<tr><td>${label}</td><td class="mono">${(v.contains * 100).toFixed(0)}%</td><td class="mono">${Number(v.mean_wall_s).toFixed(3)}s</td></tr>`);
+  }
+  const hv = frontier.notes?.halt || {};
+  const v2 = hv.H2 || {};
+  const v3 = hv.H3 || {};
+  $('p5-meta').textContent = `${frames.wall.length} conditions · n=100`;
+  $('p5-halt-meta').textContent = `H2 ${v2.ran ? (v2.beats_both ? 'beats both' : 'miss') : '—'} · H3 ${v3.ran ? (v3.beats_both ? 'beats both' : 'miss') : '—'}`;
+  const info = frontier.policyInfo();
+  const r = info.row;
+  $('p5-dock-readout').textContent = r
+    ? `${info.policy} · q ${Math.round(r.q * 100)}% · τ ${Number(r.tau_h).toFixed(2)} nats · ${(r.contains * 100).toFixed(0)}% contains · ${Number(r.mean_wall_s).toFixed(3)}s`
+    : `${info.policy} · no threshold rows`;
+  $('p5-cursor').textContent = r
+    ? `cursor: ${info.policy} at the ${Math.round(r.q * 100)}th-percentile entropy threshold — selection-set exit rate ${(r.exit_rate_loop1 * 100).toFixed(0)}%, contains ${(r.contains * 100).toFixed(0)}%.`
+    : '—';
+  const notes = frontier.notes?.honesty || [];
+  $('p5-caveat').textContent = notes.length ? notes.join(' ') : '—';
 }
 
 // ---------- boot ----------
@@ -1426,6 +1518,21 @@ async function boot() {
       return null;
     });
 
+  const frontierTask = loadFrontier()
+    .then((payload) => {
+      frontierPayload = payload;
+      frontier.build(payload);
+      $('p5-cursor').textContent = '—';
+      refreshFrontierReadout();
+      if (active === 'loop5') { updateSourceLine(); updateStatus(); updateSceneLegend(); }
+      return payload;
+    })
+    .catch((err) => {
+      $('p5-meta').textContent = 'unavailable';
+      $('p5-caveat').textContent = `Phase-5 frontier artifacts failed to load: ${err.message || err}`;
+      return null;
+    });
+
   const slmTask = loadSlm()
     .then((payload) => {
       slmPayload = payload;
@@ -1449,6 +1556,7 @@ async function boot() {
   hideLoading();
   await twinsTask;
   await loopTask;
+  await frontierTask;
   await slmTask;
   updateSourceLine();
   updateSceneLegend();
@@ -1493,6 +1601,11 @@ async function boot() {
         loopHeal: loop.heal,
         loopLens: loop.lens,
         loopPhase4: Boolean(loop.notes?.phase4),
+        frontierLoaded: Boolean(frontierPayload),
+        frontierPolicy: frontier.policy,
+        frontierTau: frontier.tauIndex,
+        frontierRow: frontier.policyInfo().row,
+        frontierWall: frontier.wall.length,
         slmKey,
         slmSeed,
         slmCategory: slm.notes?.category ?? null,
@@ -1505,11 +1618,30 @@ async function boot() {
     setLoopPrompt,
     setLoopVisit,
     setLoopToggle,
+    setFrontierPolicy(policy) {
+      frontier.setPolicy(policy);
+      frontier.setTauIndex(frontier.tauIndex);
+      for (const b of $('p5-policy').querySelectorAll('button')) {
+        const on = b.dataset.policy === frontier.policy;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      refreshFrontierReadout();
+      return frontier.policy;
+    },
+    setFrontierTau(index) {
+      $('p5-tau').value = String(index);
+      const row = frontier.setTauIndex(index);
+      refreshFrontierReadout();
+      return row;
+    },
     setSlmEpisode,
     setSlmTick,
     fly,
     twins,
     loop,
+    loop5: frontier,
+    frontier,
     slm,
     arena,
   };
@@ -1523,6 +1655,7 @@ function tick(now) {
   controls.update();
   if (active === 'twins') twins.update(dt);
   if (active === 'loop') loop.update(dt);
+  if (active === 'loop5') frontier.update(dt);
   if (active === 'slm') slm.update(dt);
   if (playing && active === 'flybrain') {
     playAcc += dt;

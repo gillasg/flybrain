@@ -22,6 +22,14 @@ Shared, build-free 3D viewer for four real datasets:
   DiscoLoop cure (0.01 → 0.68, CI +0.59..+0.77), and the layer-19
   steering **null** (+0.007, CI −0.060..+0.075), drawn as a dashed
   zero-effect marker rather than a gain.
+- **LoopScope P5 (Frontier)** — the fifth scene. Reads
+  `loopscope/reports/phase5-frontier-frames.json` +
+  `phase5-metrics.json`: the loop-count wall (selection-set n=100 contains per
+  LRA/DR/PLB condition with the stock Loop-2 reference), a halting panel that
+  states the sweep was not run, the measured held-out baselines
+  (stock Loop 1 0.20, stock Loop 2 0.77), and a caveat HUD. The
+  `H2 / H3 · 1→3` dock controls drive the threshold cursor once a sweep exists;
+  with no sweep they report that and change nothing.
 - **Continuous-SLM (Open Duplex)** — the Phase-4 open-ended full-duplex
   replay (`replay-phase4-openended.json`) + held-out metrics
   (`metrics-phase4-openended.json`): per-tick EVENT/GEN lanes for 26

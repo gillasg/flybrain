@@ -31,6 +31,19 @@ const LOOP_PATHS = {
   ],
 };
 
+const P5_PATHS = {
+  frames: [
+    '../../loopscope/reports/phase5-frontier-frames.json',
+    '../reports/loopscope/phase5-frontier-frames.json',
+    'data/phase5-frontier-frames.json',
+  ],
+  metrics: [
+    '../../loopscope/reports/phase5-metrics.json',
+    '../reports/loopscope/phase5-metrics.json',
+    'data/phase5-metrics.json',
+  ],
+};
+
 // Phase 4 is the current Continuous-SLM scene: true open-ended full-duplex
 // English replay (event/gen channel per tick) plus the held-out test metrics.
 const SLM_PATHS = {
@@ -227,6 +240,23 @@ export async function loadLoopscope() {
       phase4: phase4Ok ? phase4Src.url : null,
     },
   };
+}
+
+// LoopScope Phase 5: the loop-count wall, the halting sweep and the
+// accuracy-vs-speed frontier. The compact frames artifact is the payload; the
+// full metrics file is loaded alongside for the source line.
+export async function loadFrontier() {
+  const metricPromise = fetchFirst(P5_PATHS.metrics)
+    .then((src) => ({ url: src.url, data: JSON.parse(src.text) }))
+    .catch(() => null);
+  const frameSrc = await fetchFirst(P5_PATHS.frames);
+  const frames = JSON.parse(frameSrc.text);
+  if (!frames || !Array.isArray(frames.wall) || !frames.wall.length) {
+    throw new Error(`${frameSrc.url} is not a LoopScope phase-5 frontier artifact`);
+  }
+  const metricSrc = await metricPromise;
+  return { frames, metrics: metricSrc?.data || null,
+    urls: { frames: frameSrc.url, metrics: metricSrc?.url || null } };
 }
 
 // Continuous-SLM Phase 4: 26 real replay episodes (event/gen channel per
