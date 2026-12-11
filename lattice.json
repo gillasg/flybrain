@@ -1,12 +1,25 @@
 {
   "id": "flybrain",
-  "name": "Flybrain",
-  "url": null,
-  "web_port": null,
-  "systemd_units": [],
-  "process_patterns": ["flybrain"],
+  "name": "Mech Interp Viewer",
+  "health_url": null,
+  "systemd_units": ["mech-viewer.service"],
+  "process_patterns": ["flybrain", "mech-viewer"],
   "colab_session_prefixes": ["flybrain"],
   "metrics_endpoint": null,
   "status_file": null,
-  "safe_actions": ["start", "restart", "stop"]
+  "safe_actions": ["start", "restart", "stop"],
+  "actions": [
+    {
+      "id": "start",
+      "label": "Start",
+      "kind": "systemd-start",
+      "unit": "mech-viewer.service"
+    },
+    {
+      "id": "stop",
+      "label": "Stop",
+      "kind": "systemd-stop",
+      "unit": "mech-viewer.service"
+    }
+  ]
 }
