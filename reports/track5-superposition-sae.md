@@ -1,7 +1,7 @@
 # Flybrain Track 5 — ground-truth superposition: TopK SAE on 139k FlyWire activity
 
 Date: 2026-12-10 · GPU: Colab **NVIDIA L4** (24 GB) · Account:
-`default` (via MacBook) · Session: `flybrain-track5` (terminated, verified below)
+`YOUR_COLAB_ACCOUNT` (via MacBook) · Session: `flybrain-track5` (terminated, verified below)
 
 Headline results (details and caveats in §7–§10):
 
@@ -34,10 +34,10 @@ Checked first, both accounts, before launching anything:
 
 | Account | Balance at check | Active assignments | Sessions | Verdict |
 |---|---|---|---|---|
-| `default` (this VPS) | 189.50 CU | **1** | `flybrain-anatomical` L4 (sibling leaf) | busy — not touched |
-| `default` (via `ssh angad@macbook`) | 397.23 CU | **0** | none | **chosen — idle L4** |
+| `YOUR_COLAB_ACCOUNT` (this VPS) | 189.50 CU | **1** | `flybrain-anatomical` L4 (other work) | busy — not touched |
+| `YOUR_COLAB_ACCOUNT` (via `ssh user@macbook`) | 397.23 CU | **0** | none | **chosen — idle L4** |
 
-So this run used `default` L4 (`colab new -s flybrain-track5 --gpu L4`).
+So this run used `YOUR_COLAB_ACCOUNT` L4 (`colab new -s flybrain-track5 --gpu L4`).
 All steps ran in that one session (smoke → collect → train → analyze;
 kernel restarts between phases for OOM recovery, same VM/session).
 In-VM software:
@@ -316,10 +316,10 @@ Active assignments: 0
 ```
 
 and `sessions` → "No active sessions found on server." CU delta on
-`default`: **397.23 → 394.97 = 2.26 CU** for the whole track (one L4
+`YOUR_COLAB_ACCOUNT`: **397.23 → 394.97 = 2.26 CU** for the whole track (one L4
 session incl. kernel restarts and analyze reruns after the OOMs and a
 top-loading gather bug — the fix is in the committed script).
-`default` was never launched by this track (busy with sibling work
+`YOUR_COLAB_ACCOUNT` was never launched by this track (busy with other work
 throughout; read-only checks only).
 
 ## 11. Limitations
@@ -369,7 +369,7 @@ throughout; read-only checks only).
 ## 12. Reproduce (one L4 session)
 
 ```bash
-colab-acct default new -s flybrain-track5 --gpu L4
+colab-acct YOUR_COLAB_ACCOUNT new -s flybrain-track5 --gpu L4
 # upload scripts/track5_sae_colab.py + src/flybrain/{__init__,arena,connectome,export,hooks}.py to /content/flybrain/...
 PYTHONPATH=/content/flybrain/src python scripts/track5_sae_colab.py --phase smoke
 PYTHONPATH=/content/flybrain/src python scripts/track5_sae_colab.py --phase collect

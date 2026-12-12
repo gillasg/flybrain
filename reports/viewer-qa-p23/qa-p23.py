@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QA for the LoopScope + Continuous-SLM viewer scenes (Contabo only).
+"""Headless QA for the LoopScope + Continuous-SLM viewer scenes (Linux host only).
 
 Serves the workspace root, drives the shared viewer in headless Chromium via
 Playwright, screenshots every new scene and toggle, checks the real numbers

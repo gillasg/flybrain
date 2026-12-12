@@ -1,7 +1,7 @@
 # Flybrain anatomical L/R sensory & motor wiring — run 1
 
 Date: 2026-12-10 · GPU: Colab **NVIDIA L4** (24 GB) · Account:
-`default` · Session: `flybrain-anatomical` (terminated, verified below)
+`YOUR_COLAB_ACCOUNT` · Session: `flybrain-anatomical` (terminated, verified below)
 
 Run 1 replaces the first-139k run's random channel partitions with
 **anatomically grounded wiring built only from real FlyWire annotation
@@ -24,17 +24,17 @@ Checked first, both accounts, before launching anything:
 
 | Account | Balance before | Active assignments | Verdict |
 |---|---:|---:|---|
-| `default` (this VPS) | 189.50 CU | **0** | **chosen — idle L4** |
-| `default` (via `ssh angad@macbook`, `colab-acct usage-all`) | 397.23 CU | **0** | also idle — not touched |
+| `YOUR_COLAB_ACCOUNT` (this VPS) | 189.50 CU | **0** | **chosen — idle L4** |
+| `YOUR_COLAB_ACCOUNT` (via `ssh user@macbook`, `colab-acct usage-all`) | 397.23 CU | **0** | also idle — not touched |
 
-So the run used `default` L4 (`colab new -s flybrain-anatomical
+So the run used `YOUR_COLAB_ACCOUNT` L4 (`colab new -s flybrain-anatomical
 --gpu L4`). In-VM confirmed: `NVIDIA L4`, torch 2.14.1+cu130. The repo
 test suite ran inside the VM before the benchmark: **37 passed**
 (26 pre-existing + 11 new anatomical; see §6).
 
 ## 2. Annotations first: provenance and column inspection
 
-Annotation-first prep was done twice — on Contabo (`vps`, astronomy
+Annotation-first prep was done twice — on a Linux VPS (`vps`, astronomy
 venv, pandas 3.1.2) and again in-VM on Colab (identical downloads,
 identical coverage; §3 numbers are from the real builder run in-VM).
 Nothing was wired before the columns below were inspected.
@@ -47,7 +47,7 @@ Nothing was wired before the columns below were inspected.
 | `connections.parquet` | same HF dataset | 473,692,168 | `2b9993bc1c8cac8e99431defafc4c2c890a00d02425621bfe416afd80ea4e15f` |
 
 All four were downloaded **inside the Colab VM** for the benchmark
-(hashes identical to the first-139k run). The Contabo prep copy is
+(hashes identical to the first-139k run). The Linux prep copy is
 scratch only and is **not** in git (repo rule 1: no connectome data in
 git; only the frame artifacts in `reports/`).
 
@@ -69,7 +69,7 @@ dopamine 5,909; serotonin 2,281; octopamine 216; NaN 601};
 ### 2.2 philshiu repo check (negative result)
 
 `philshiu/Drosophila_brain_model` `Completeness_783.csv` (3.2 MB,
-downloaded on Contabo) has **no cell-type columns at all**: 138,639
+downloaded on a Linux host) has **no cell-type columns at all**: 138,639
 rows of just `{root_id, Completed: bool}`. It cannot supply finer
 types. The finer types used here (`cell_type`, `hemibrain_type`,
 `cell_class`, `side`) all come from the SLOP011/Springer tables above.
@@ -276,7 +276,7 @@ of the full pool and reproducible; arena integration defaults to
 anatomical, `mode="random"` still selectable, anatomical without
 annotations raises.
 
-Run **on Contabo** (`vps`, rsync of `src/`+`tests/`, astronomy venv):
+Run **on a Linux VPS** (`vps`, rsync of `src/`+`tests/`, astronomy venv):
 full suite **37 passed** (pytest wall ≈5.3 s incl. interpreter/torch
 import on that host; the anatomical tests themselves run in <0.01 s
 each). Run **in the Colab VM**: 37 passed (RC 0) before the benchmark.

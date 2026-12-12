@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headless QA for the Flybrain Viewer SAE upgrade (Contabo only).
+"""Headless QA for the Flybrain Viewer SAE upgrade (Linux host only).
 
 Serves the workspace root over a local HTTP server, drives the viewer in
 headless Chromium via Playwright, exercises both colour modes (Anatomical

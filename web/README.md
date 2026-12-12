@@ -55,7 +55,7 @@ is no bundler, npm install or build output.
 **Recommended — serve the workspace root** so both repositories resolve:
 
 ```bash
-cd /home/dev/code
+cd ~/code
 python3 -m http.server 8765 --bind 127.0.0.1
 # open http://127.0.0.1:8765/flybrain/web/
 ```
@@ -67,7 +67,7 @@ sibling repo.
 **Flybrain-only serve** (Twins needs local copies of its metrics):
 
 ```bash
-cd /home/dev/code/flybrain
+cd ~/code/flybrain
 python3 -m http.server 8765 --bind 127.0.0.1
 # open http://127.0.0.1:8765/web/
 ```
@@ -218,7 +218,7 @@ web/
 ```
 
 QA screenshots for the shipped build live in `reports/viewer-qa/`.
-They were captured by a headless Chromium/Playwright run on the Contabo
+They were captured by a headless Chromium/Playwright run on the Linux
 VPS (SwiftShader WebGL), with zero console errors, zero page errors and
 zero failed requests. `qa-result.json` in that folder records the
 renderer string and the interaction checks.

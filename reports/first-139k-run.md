@@ -1,7 +1,7 @@
 # Flybrain first real 139,255-neuron FlyWire v783 run
 
 Date: 2026-12-09 · GPU: Colab **NVIDIA L4** (24 GB, sm89) · Account:
-`default` · Session: `flybrain-139k` (terminated, verified below)
+`YOUR_COLAB_ACCOUNT` · Session: `flybrain-139k` (terminated, verified below)
 
 This is the first end-to-end run of the Flybrain engine on the real
 139,255-neuron FAFB v783 connectome (not synthetic). Headline result
@@ -20,10 +20,10 @@ Checked first, both accounts, before launching anything:
 
 | Account | Balance before | Active assignments | Sessions | Verdict |
 |---|---|---|---|---|
-| `default` (this VPS) | 189.55 CU | **0** | none | **chosen — idle L4** |
-| `default` (via `ssh angad@macbook`) | 397.36 CU | **1** | `d1sweepB2` L4 (`gpu-l4-s-ass1b0-3gqja6z5y6w8s`) | busy — not touched |
+| `YOUR_COLAB_ACCOUNT` (this VPS) | 189.55 CU | **0** | none | **chosen — idle L4** |
+| `YOUR_COLAB_ACCOUNT` (via `ssh user@macbook`) | 397.36 CU | **1** | `d1sweepB2` L4 (`gpu-l4-s-ass1b0-3gqja6z5y6w8s`) | busy — not touched |
 
-So the run used `default` L4 (`colab new -s flybrain-139k --gpu L4`,
+So the run used `YOUR_COLAB_ACCOUNT` L4 (`colab new -s flybrain-139k --gpu L4`,
 shape Standard). No T4 fallback was needed. In-VM software: Python
 3.13.18, torch 2.14.1+cu130, pandas 2.2.3, pyarrow 23.0.1. The repo
 test suite ran inside the VM before the benchmark: **26 passed**.
